@@ -11,6 +11,7 @@ Stand on Malaysia's Langkawi Sky Bridge and watch the sun go down, or come up, o
 - **Run the light:** move from golden hour to blue hour at sunset, or from first light to morning at sunrise.
 - **Pick any date:** the sun rises and sets at its calculated time and bearing for that day.
 - **Find the sights:** the Sights panel turns you towards the cable car, a circling eagle, the harbour, the islands and the mountains, with their real distance and direction.
+- **Ride the cable car:** board at Oriental Village and travel the whole line to the top station, over both towers and through the middle station, with a guide pointing out the waterfall, the harbour and the bridge. Look around freely, open a glass floor, switch to the real 3 metres a second, or ride back down. The wind, wheels and rope are heard from inside the cabin.
 - **Set the mood:** thicken or thin the fog, and turn on the music or nature sounds. The music is original, generated live by the page, and on by default. Most browsers hold sound back until your first tap or click.
 - **Read it in your language:** English, Bahasa Melayu or 简体中文. The page starts in your browser's language and remembers your choice.
 - **Tune the picture:** the Quality panel trades sharpness against smooth motion, or leaves it to Auto.
@@ -20,6 +21,8 @@ Stand on Malaysia's Langkawi Sky Bridge and watch the sun go down, or come up, o
 The mountains and islands come from satellite elevation data, the curve of the deck follows its mapped position, and the pylon is its published 81.5 m. The cable car line, its two towers, Telaga Harbour and its lighthouse, and the airport runway stand at their mapped positions. The trees, rock faces, sea, clouds, fog and stars are simulated, and the gap beneath the bridge was shaped by hand from photographs. At night the moon is where it really is, always drawn as a full disc, and the scene is brighter than it would look to the eye.
 
 Each place in the Sights panel was checked by tracing the line of sight over the elevation data from the deck. The upper cable car span is in clear view. The lower line, the base station, the Seven Wells waterfall and Kuah are hidden behind ridges, so the page doesn't claim them. Station buildings, cabins and the lighthouse are simplified shapes.
+
+On the ride, the rope line, stations, towers, village outlines, roads, car parks and the Seven Wells waterfall are at their mapped positions. Building heights and colours, the cabin interior, the glass floor and all the sounds are made for the scene. The default speed is about three times the real one, so the trip takes about five minutes instead of 13. In Sunset and Sunrise the light is timed to meet you at the top.
 
 The birds are species found on the island, at life size: brahminy kites, white-bellied sea eagles, oriental pied hornbills and swiftlets. Their flight is simulated, and they roost after dark.
 
