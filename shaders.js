@@ -344,7 +344,8 @@ vec3 sea(vec3 d,float t){
   vec2 cu=p.xz/10240.+.5; float shal=0.,foam=0.; if(all(greaterThan(cu,vec2(.01)))&&all(lessThan(cu,vec2(.99)))){ shal=smoothstep(.0,9.,textureLod(tHb,cu,4.5).r); float e=textureLod(tHb,cu,1.8).r, br=texture(tN,vec3(p.xz/95.,uT*.03)).a; foam=smoothstep(.02,.5,e)*smoothstep(3.5,.6,e)*smoothstep(.40,.62,br+.10*sin(e*7.-uT*.8)); }
   float cap=smoothstep(.60,.70,gust)*smoothstep(.70,.80,texture(tN,vec3(w/160.,uT*.05)).b)*smoothstep(9000.,2500.,t); foam=max(foam,cap*.35);
   vec3 body=mix(vec3(.010,.052,.060),vec3(.050,.170,.150),shal*.8)*lightDown; body=mix(body,vec3(.55)*lightDown*.42,foam*.7);
-  return body*(1.-F)+refl*F+min(gl,vec3(60.))*(1.-foam*.6); }
+  gl/=1.+max(gl.r,max(gl.g,gl.b))/7.; // bright enough to dazzle, dim enough for fog to veil
+  return body*(1.-F)+refl*F+gl*(1.-foam*.6); }
 vec4 fogAt(sampler2D s){ return texture(s,vUv); }
 vec4 fogNear(float t){ vec4 a=vec4(0,0,0,1),b; float k; if(t<uS.x){b=fogAt(f1);k=t/uS.x;} else if(t<uS.y){a=fogAt(f1);b=fogAt(f2);k=(t-uS.x)/(uS.y-uS.x);} else {a=fogAt(f2);b=fogAt(f3);k=min(1.,(t-uS.y)/(uS.z-uS.y));} return mix(a,b,k); }
 vec4 fogFar(float tz){ // keep ridge lines crisp: favour half-res fog that saw the same depth
