@@ -46,8 +46,9 @@
   const firstSpot = () => st.rise ? bestEast(azSet()) : azSet() > 270 ? 'south' : 'north';
   const spotPos = q => { if (q.free) return q.free.clone(); const p = path.at(q.s); return new THREE.Vector3(p.x + p.nx * q.o, p.y + 1.64, p.z + p.nz * q.o); };
   const wrap = d => ((d + 540) % 360) - 180;
-  let track = null, only = null; // the bird being followed; the names a chosen sight shows
+  let ride = null, track = null, only = null; // the bird being followed; the names a chosen sight shows
   function go(k, dur = 5, over) {
+    if (ride?.on) ride.stop();
     const q = { ...spotDef(k), ...over }, to = spotPos(q); track = null; if (!over) only = null; for (const b of document.querySelectorAll('[data-sight]')) b.setAttribute('aria-pressed', !!over && b.dataset.sight === over.sight); st.spot = k; st.perch = false; if (q.s != null) { st.s = q.s; st.o = q.o; }
     for (const b of document.querySelectorAll('[data-spot]')) b.setAttribute('aria-pressed', b.dataset.spot === k);
     if (calm || !dur) { eye.copy(to); st.yaw = q.yaw; st.pitch = q.pitch; st.fov = q.fov; fly = null; return; }
@@ -66,8 +67,8 @@
   const EAGLES = [[-205, -30, 62, 706, 11.4, .6, 1], [170, -75, 70, 726, 11.8, 3.9, -1], [250, 250, 90, 742, 12, 5.2, 1]];
   const SWIFTS = 26, CABINS = 36;
   function Life(flock) {
-    const kites = flock(World.bird(World.KITE), KITES.length, World.KITE.h), eagles = flock(World.bird(World.EAGLE), EAGLES.length, World.EAGLE.h), horn = flock(World.bird(World.HORNBILL), 2, World.HORNBILL.h), swifts = flock(World.bird(World.SWIFT), SWIFTS, World.SWIFT.h), cabins = flock(World.cabin(), CABINS, 1), C = World.cable, soar = [];
-    let t = 40, run = 0;
+    const kites = flock(World.bird(World.KITE), KITES.length, World.KITE.h), eagles = flock(World.bird(World.EAGLE), EAGLES.length, World.EAGLE.h), horn = flock(World.bird(World.HORNBILL), 2, World.HORNBILL.h), swifts = flock(World.bird(World.SWIFT), SWIFTS, World.SWIFT.h), cabins = flock(World.cabin(), CABINS, 1), rubber = flock(World.cabinIn(false), 1, 1), clear = flock(World.cabinIn(true), 1, 1), C = World.cable, soar = []; rubber.m.visible = clear.m.visible = false;
+    let t = 40, run = 0, own = false;
     // from the first light after dawn to just after sunset; fewer in heavy rain
     const awake = (el, i, wet) => ss(-4.5 + i * .35, -3.6 + i * .35, el) * (wet > .45 && i % 2 ? 0 : 1);
     function circle(set, list, S, el, wet, base) { list.forEach(([cx, cz, R, y, v, ph, turn], i) => { const w = v / R, a = ph + turn * w * t + .35 * Math.sin(t * .05 + ph), r = R * (1 + .12 * Math.sin(t * .11 + ph * 2)), k = awake(el, i, wet), x = cx + Math.cos(a) * r, z = cz + Math.sin(a) * r, Y = y + 5 * Math.sin(t * .07 + ph * 3) + 1.2 * Math.sin(t * .31 + ph), yaw = Math.atan2(-Math.sin(a) * turn, -Math.cos(a) * turn);
@@ -75,13 +76,13 @@
       const beat = ss(.82, .93, Math.sin(t * .23 + ph * 5) * .6 + Math.sin(t * .41 + ph * 2) * .5), hz = base ? 2.5 : 3.3, flap = (base ? .22 : .07) + .025 * Math.sin(t * 1.3 + ph) + beat * .42 * Math.sin(t * hz * 6.2832 + ph);
       set.set(i, x, Y, z, yaw, -turn * Math.atan(v * v / (9.81 * r)) * .8, flap, .04 + .03 * Math.sin(t * .31 + ph), k); soar[base + i] = { x, y: Y, z, on: k > .5, big: !!base }; }); }
     function step(dt, el, wet, running) {
-      t += dt; if (running) run += dt * 3; // three metres a second, the line's usual pace
+      t += dt; if (own) run = ride.u; else if (running) run += dt * 3; // three metres a second, the line's usual pace
       circle(kites, KITES, World.KITE, el, wet, 0); circle(eagles, EAGLES, World.EAGLE, el, wet, KITES.length);
       for (let i = 0; i < 2; i++) { const T = 95, L = 640, q = ((t - i * 2.2) % T + T) % T, d = q * 12.5 - 80, on = d < L ? awake(el, 0, wet) : 0, x = -250 + d * .93, z = -150 + d * .34 + i * 7, bout = Math.sin(t * 1.15 + i) > -.25 ? 1 : 0; horn.set(i, x, World.height(x, z) + 26 + (690 - Math.min(690, World.height(x, z))) * .55 + 1.4 * Math.sin(t * 1.15 + i), z, Math.atan2(.93, -.34), 0, .05 + bout * .5 * Math.sin(t * 27 + i), .03, on * ss(0, 40, d) * ss(L, L - 60, d)); }
       for (let i = 0; i < SWIFTS; i++) { const p = i * 2.399, s = .52 + (i % 5) * .05, X = u => 38 + 46 * Math.sin(u * s + p) + 19 * Math.sin(u * s * 2.3 + p * 1.7), Y = u => 640 + 13 * Math.sin(u * s * .8 + p * 1.3) + 5 * Math.sin(u * 1.9 + p), Z = u => 38 * Math.cos(u * s * .9 + p * 1.1) + 12 * Math.sin(u * s * 2.7 + p), dx = X(t + .05) - X(t - .05), dy = Y(t + .05) - Y(t - .05), dz = Z(t + .05) - Z(t - .05), h = Math.hypot(dx, dz) || 1, tw = Math.sin(t * 1.1 + p * 3); const sx = X(t), sz = Z(t); swifts.set(i, sx, Math.max(Y(t), World.height(sx, sz) + 15 + (i % 7)), sz, Math.atan2(dx, -dz), .7 * Math.sin(t * s * 2.3 + p), tw > -.2 ? .12 + .62 * Math.sin(t * 47 + p) : .08, Math.atan2(dy, h), awake(el - 1, 0, wet)); }
-      for (let i = 0; i < CABINS; i++) { const { p, yaw } = C.at(run + i * 2 * C.L / CABINS), sw = .018 * Math.sin(t * .9 + i * 2.1); cabins.set(i, p[0], p[1], p[2], yaw, sw, 0, .4 * sw, 1); }
+      for (let i = 0; i < CABINS; i++) { const { p, yaw } = C.at(run + i * 2 * C.L / CABINS), sw = .018 * Math.sin(t * .9 + i * 2.1); cabins.set(i, p[0], p[1], p[2], yaw, sw, 0, .4 * sw, own && !i ? 0 : 1); }
     }
-    return { step, soar, kites, eagles, horn, swifts, cabins };
+    return { step, soar, ride(on) { own = on; for (const c of [rubber, clear]) c.m.visible = false; if (on) run = ride.u; }, inside(p, yaw, roll, tilt, glass) { rubber.m.visible = !glass; clear.m.visible = glass; (glass ? clear : rubber).set(0, p.x, p.y, p.z, yaw, roll, 0, tilt, 1); }, kites, eagles, horn, swifts, cabins };
   }
 
   // ---- sights: every one was checked by drawing the line of sight over the elevation map from where you are put ----
@@ -132,7 +133,8 @@
     const l0 = World.lump(small ? 0 : 1, .75), farSet = [], farCards = { set visible(v) { for (const m of farSet) m.visible = v; } }, dist = t => Math.hypot(t[0], t[2]), R1 = small ? 130 : 165;
     for (let k = 0; k < 4; k++) { const near = T.near.filter(t => t.kind === k), hero = T.hero.filter(t => t.kind === k), [massN, leafN] = World.crown(k, small ? 80 : 190, small ? 0 : 1, small ? 4 : 5), [massF, leafF] = World.crown(k, small ? 20 : 60, 0, 3);
       inst(massN, near, 0); inst(leafN, near, 1); inst(massF, hero, 0); inst(leafF, hero.filter(t => dist(t) < R1), 1); farSet.push(inst(leafF, hero.filter(t => dist(t) >= R1), 1)); }
-    inst(l0, T.far, 0);
+    inst(l0, T.far, 0); // beside the rope, in three stretches: leafy crowns only where the cabin is, simple ones elsewhere
+    const lines = [[1250, 1e4], [700, 1250], [-1e4, 700]].map(([a, b]) => { const all = T.line.filter(t => t[2] >= a && t[2] < b), near = []; for (let k = 0; k < 3; k++) { const own = all.filter(t => t.kind === k), [m, l] = World.crown(k, small ? 16 : 44, 0, 3); near.push(inst(m, own, 0), inst(l, own, 1)); } for (const m of near) m.visible = false; return { a, b, near, far: inst(l0, all, 0) }; });
 
     await step('s4');
     const bg = World.bridge(), bm = new THREE.Mesh(bg, new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: GL.bridgeV, fragmentShader: GL.bridgeF, uniforms: U, side: THREE.DoubleSide })); bm.frustumCulled = false; const bScene = new THREE.Scene(); bScene.matrixAutoUpdate = false; bScene.add(bm);
@@ -143,7 +145,7 @@
 
     // the wet deck is a mirror: the bridge is drawn a second time from below the deck plane
     const mCam = new THREE.PerspectiveCamera(), flipY = new THREE.Matrix4(), dry = new THREE.DataTexture(new Uint8Array(4), 1, 1); dry.needsUpdate = true; mCam.matrixAutoUpdate = mCam.matrixWorldAutoUpdate = false; U.tRefl.value = dry; let rMir = null;
-    function mirrorPass() { U.tRefl.value = dry; U.uWet.value = Math.max(clamp(.25 + st.fog * .75, 0, 1), Math.min(1, sky.rain * 4)); let D = 1e9, py = DECK; for (let s = 0; s <= path.L; s += 2) { const p = path.at(s), d = Math.hypot(p.x - eye.x, p.z - eye.z); if (d < D) { D = d; py = p.y; } }
+    function mirrorPass() { U.tRefl.value = dry; if (ride?.on) return; U.uWet.value = Math.max(clamp(.25 + st.fog * .75, 0, 1), Math.min(1, sky.rain * 4)); let D = 1e9, py = DECK; for (let s = 0; s <= path.L; s += 2) { const p = path.at(s), d = Math.hypot(p.x - eye.x, p.z - eye.z); if (d < D) { D = d; py = p.y; } }
       if (!Q.dt || D > 60 || eye.y < py + .3 || eye.y > py + 30) return; flipY.set(1, 0, 0, 0, 0, -1, 0, 2 * py, 0, 0, 1, 0, 0, 0, 0, 1); mCam.projectionMatrix.copy(cam.projectionMatrix); mCam.projectionMatrixInverse.copy(cam.projectionMatrixInverse); mCam.matrixWorld.multiplyMatrices(flipY, cam.matrixWorld); mCam.matrixWorldInverse.multiplyMatrices(cam.matrixWorldInverse, flipY);
       U.uClip.value = py + .03; R.setRenderTarget(rMir); R.setClearColor(0x000000, 0); R.clear(); R.render(bScene, mCam); U.uClip.value = -1e4; U.tRefl.value = rMir.texture; }
     const smN = small ? 1024 : 2048, rSM = rt(smN, smN, { depthBuffer: true, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, type: THREE.UnsignedByteType }); rSM.depthTexture = new THREE.DepthTexture(smN, smN, THREE.UnsignedIntType); U.tSM.value = rSM.depthTexture;
@@ -175,14 +177,14 @@
       U.uRes.value.set(v, v); mComp.uniforms.uPx.value.set(1 / w, 1 / h); fresh = 1;
     }
     let fresh = 2, reset = 1, frame = 0, smKey = '', skyKey = '', strip = 0, pan = 0; const prev = new THREE.Matrix4(), vp = new THREE.Matrix4(), vpj = new THREE.Matrix4(), halton = (i, b) => { let f = 1, r = 0; while (i) { f /= b; r += f * (i % b); i = i / b | 0; } return r; };
-    const flip = [0], mTaa = mat(GL.taa, { tC: { value: null }, tBz: { value: null }, uX: { value: 1 }, tDepth: { value: null }, tH: { value: null }, uInvN: { value: new THREE.Matrix4() }, uPrev: { value: new THREE.Matrix4() }, uReset: { value: 1 }, uJ: { value: new THREE.Vector2() } }); mTA.uniforms.uInv = mTaa.uniforms.uInvN;
+    const flip = [0], mTaa = mat(GL.taa, { tC: { value: null }, tBz: { value: null }, uX: { value: 1 }, tDepth: { value: null }, tH: { value: null }, uInvN: { value: new THREE.Matrix4() }, uPrev: { value: new THREE.Matrix4() }, uReset: { value: 1 }, uJ: { value: new THREE.Vector2() }, uCab: { value: new THREE.Matrix4() }, uIn: { value: 0 } }); mTA.uniforms.uInv = mTaa.uniforms.uInvN;
     const NS = small ? 128 : 96, clouds = n => { const w = rCloud.width, k = Math.ceil(w / NS); for (let i = 0; i < n; i++) { rCloud.scissorTest = true; rCloud.scissor.set(strip * k, 0, k, rCloud.height); pass(mCloud, rCloud); strip = (strip + 1) % NS; } };
 
     function light() {
       const s = lightNow(), d = dirOf(s.az, s.el); U.uSun.value.copy(d); const key = s.el.toFixed(3) + s.az.toFixed(2);
       if (key !== skyKey) { skyKey = key; mSky.uniforms.uSunEl.value = s.el * rad; pass(mSky, rSky); pass(mShade, rShade); }
       const k2 = Math.round(s.az * 2) + '|' + Math.round(s.el * 4); if (k2 !== smKey) { smKey = k2; const dd = dirOf(s.az, Math.max(s.el, -1)); smCam.position.set(8 + dd.x * 200, 650 + dd.y * 200, dd.z * 200); smCam.lookAt(8, 650, 0); smCam.updateMatrixWorld(); smCam.updateProjectionMatrix(); U.uSMat.value.multiplyMatrices(smCam.projectionMatrix, smCam.matrixWorldInverse); R.setRenderTarget(rSM); R.setClearColor(0xffffff, 1); R.clear(); R.render(smScene, smCam); }
-      const e = s.el, stops = [[-14, 330], [-10, 190], [-7, 72], [-5, 20], [-3, 5.6], [-1.2, 1.5], [0, .76], [3, .40], [8, .27], [20, .20]]; let i = 0; while (i < stops.length - 2 && e > stops[i + 1][0]) i++; const [a, A] = stops[i], [b, B] = stops[i + 1]; mFinal.uniforms.uExp.value = Math.exp(mix(Math.log(A), Math.log(B), clamp((e - a) / (b - a), 0, 1))) * EXPO * (1 + .7 * sky.over); U.uNight.value = ss(-1.5, -10, e); U.uDisc.value = s.disc ?? 1; U.uNX.value = 1; U.uDim.value = 1 - .9 * sky.over;
+      const e = s.el, stops = [[-14, 330], [-10, 190], [-7, 72], [-5, 20], [-3, 5.6], [-1.2, 1.5], [0, .76], [3, .40], [8, .27], [20, .20]]; let i = 0; while (i < stops.length - 2 && e > stops[i + 1][0]) i++; const [a, A] = stops[i], [b, B] = stops[i + 1]; mFinal.uniforms.uExp.value = Math.exp(mix(Math.log(A), Math.log(B), clamp((e - a) / (b - a), 0, 1))) * EXPO * (1 + .7 * sky.over) * (ride?.on ? mix(2, 1, ss(200, 660, eye.y)) * (1 + .8 * ss(-14, -50, st.pitch)) : 1); U.uNight.value = ss(-1.5, -10, e); U.uDisc.value = s.disc ?? 1; U.uNX.value = 1; U.uDim.value = 1 - .9 * sky.over;
       if (s.night != null) { const x = mFinal.uniforms.uExp.value *= s.night; U.uNight.value = 1; U.uNX.value = 260 / Math.max(x, .001) * s.stars * ss(0, .04, s.night); } const sk = skyline(s.az); U.uGl.value = ss(sk - .27, sk + .27, e); return s;
     }
     const newClouds = () => { const a = mCloud.blendAlpha; mCloud.blendAlpha = 1; clouds(NS); mCloud.blendAlpha = a; }; // redraw the whole cloud map at once
@@ -195,7 +197,7 @@
         q.instanceCount = k / 4; P.needsUpdate = V.needsUpdate = true; for (const t of [P, V]) { t.clearUpdateRanges(); t.addUpdateRange(0, Math.max(4, k)); } }
     }
     function draw() {
-      size(); cam.position.copy(eye); cam.rotation.set(st.pitch * rad, -st.yaw * rad, 0); cam.fov = st.fov; cam.aspect = W / H; cam.updateProjectionMatrix(); cam.updateMatrixWorld(); cull();
+      size(); cam.position.copy(eye); cam.rotation.set(st.pitch * rad, -st.yaw * rad, 0); if (ride?.on) cam.quaternion.copy(ride.q); mTaa.uniforms.uIn.value = ride?.on ? 1 : 0; if (ride?.on) mTaa.uniforms.uCab.value.copy(ride.step); cam.fov = st.fov; cam.aspect = W / H; cam.updateProjectionMatrix(); cam.updateMatrixWorld(); cull();
       vp.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); mTaa.uniforms.uInvN.value.copy(vp).invert(); const J = mTaa.uniforms.uJ.value.set(halton(frame % 32 + 1, 2) - .5, halton(frame % 32 + 1, 3) - .5), pe = cam.projectionMatrix.elements; pe[8] -= 2 * J.x / W; pe[9] -= 2 * J.y / H; cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert(); vpj.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); U.uInv.value.copy(vpj).invert(); U.uFov.value = st.fov * rad; U.uPix.value = 2 * Math.tan(st.fov * rad / 2) / H; U.uFrame.value = frame;
       U.uFogAmt.value = st.fog; U.uFogTop.value = mix(330, 640, Math.pow(st.fog, 1.1)); light();
       R.setRenderTarget(rScene); R.setClearColor(0x000000, 0); R.clear(); R.render(scene, cam); mirrorPass(); R.setRenderTarget(rBr); R.setClearColor(0x000000, 0); R.clear(); R.render(bScene, cam); const far = Math.max(170, Math.hypot(eye.x - 8, eye.y - 660, eye.z) + 80); U.uS.value.set(far * .153, far * .418, far);
@@ -245,8 +247,8 @@
 
     // ---- sound: wind through the stays, insects in the canopy ----
     let ac = null; const audio = () => ac ||= new (self.AudioContext || self.webkitAudioContext)();
-    let mus = null; function music(on, keep = true) {
-      const C = audio(); C.resume(); if (on && !mus) { const g = C.createGain(); g.gain.value = .34; g.connect(C.destination); mus = Music.make(C, g); } if (mus) { mus.on = on; on ? mus.play(st.rise ? 'sunrise' : 'sunset') : mus.stop(); }
+    let mus = null, musG = null; function music(on, keep = true) {
+      const C = audio(); C.resume(); if (on && !mus) { const g = C.createGain(); g.gain.value = ride?.on ? .16 : .34; musG = g; g.connect(C.destination); mus = Music.make(C, g); } if (mus) { mus.on = on; on ? mus.play(st.rise ? 'sunrise' : 'sunset') : mus.stop(); }
       $('music').setAttribute('aria-pressed', on); if (keep) try { localStorage.setItem('skybridge-music', on ? 'on' : 'off'); } catch (e) { }
     }
     document.addEventListener('visibilitychange', () => { if (ac) document.hidden ? ac.suspend() : ac.resume(); });
@@ -269,11 +271,11 @@
     $('time').oninput = e => { replay(); st.off = +e.target.value; playing(false); };
     $('fog').oninput = e => { ownFog = true; st.fog = +e.target.value; fresh = Math.max(fresh, 1); };
     for (const b of document.querySelectorAll('[data-spot]')) b.onclick = () => go(b.dataset.spot);
-    $('date').onchange = e => { const [y, m, d] = e.target.value.split('-').map(Number); if (!y || y < 1950 || y > 2100) return; Object.assign(st, { y, m, d }); if (st.live) { st.live = false; st.off = START; playing(!calm); } setSky(false); newDate(); dateText(); go(st.spot === 'air' || st.spot === 'mid' ? st.spot : firstSpot(), 3); };
+    $('date').onchange = e => { const [y, m, d] = e.target.value.split('-').map(Number); if (!y || y < 1950 || y > 2100) return; Object.assign(st, { y, m, d }); if (st.live) { st.live = false; st.off = START; playing(!calm); } setSky(false); newDate(); dateText(); if (ride?.on) { ride.pace(); return; } go(st.spot === 'air' || st.spot === 'mid' ? st.spot : firstSpot(), 3); };
     // evening <-> morning: fade, change the light, then glide in again from the air
     let turning = 0; function setMode(r, live = false) {
       if (r === st.rise && live === st.live) return; clearTimeout(turning); st.rise = r; st.live = live; if (live) { const { y, m, d } = local(); Object.assign(st, { y, m, d }); } try { history.replaceState(null, '', live ? '#now' : r ? '#sunrise' : '#sunset'); } catch (e) { } modeText(); cv.classList.add('turn'); if (mus?.on) mus.play(r ? 'sunrise' : 'sunset');
-      turning = setTimeout(() => { const keep = st.spot === 'air'; range(); newDate(); const was = sky; setSky(live); breeze(); air(); skyKey = smKey = ''; reset = 1; if (was !== sky) newClouds(); st.off = live ? local().min - sunset : calm ? (r ? 4 : -7) : START; dateText(); go('air', 0); fresh = 2; if (!keep) { if (calm) go(firstSpot(), 0); else { eye.y += 7; go(firstSpot(), 9); } } playing(live || !calm); requestAnimationFrame(() => cv.classList.remove('turn')); }, calm ? 0 : 480);
+      turning = setTimeout(() => { const keep = st.spot === 'air'; range(); newDate(); const was = sky; setSky(live); breeze(); air(); skyKey = smKey = ''; reset = 1; if (was !== sky) newClouds(); st.off = live ? local().min - sunset : calm ? (r ? 4 : -7) : START; dateText(); fresh = 2; if (ride?.on) ride.pace(); else go('air', 0); if (!keep && !ride?.on) { if (calm) go(firstSpot(), 0); else { eye.y += 7; go(firstSpot(), 9); } } playing(live || !calm); requestAnimationFrame(() => cv.classList.remove('turn')); }, calm ? 0 : 480);
     }
     const range = () => { RANGE = st.rise ? [-50, 75] : [-75, 50]; START = st.rise ? -14 : -13; };
     // keep step with the clock in Langkawi, through midnight and across noon
@@ -299,7 +301,7 @@
     const from = q => { const p = stand(q), dx = q[2] - p.x, dz = q[4] - p.z; return { p, d: Math.hypot(dx, dz), az: (Math.atan2(dx, -dz) / rad + 360) % 360 }; }, roosting = () => sunNow().el < -2.6;
     function showSights() { for (const [b, q] of sightBtns) { const e = q[0] === 'sEagle', { d, az } = from(q); b.firstChild.textContent = say(q[0]); b.disabled = e && roosting(); b.lastChild.textContent = e ? say(roosting() ? 'roost' : 'circling') : `${d < 950 ? Math.round(d / 10) * 10 + ' m' : (d / 1000).toFixed(d < 9950 ? 1 : 0) + ' km'} · ${say(COMP[Math.round(az / 45) % 8])}`; } }
     const sights = on => { $('sightp').hidden = !on; $('sights').setAttribute('aria-expanded', on); document.body.classList.toggle('sighting', on); if (on) { panel(false); if (!$('quality').hidden) pic(false); showSights(); $('sclose').focus({ preventScroll: true }); } }; $('sights').onclick = () => sights($('sightp').hidden); $('sclose').onclick = () => { sights(false); $('sights').focus({ preventScroll: true }); };
-    let noteT = 0; const note = k => { $('note').textContent = k ? say(k) : ''; $('note').hidden = !k; clearTimeout(noteT); if (k) noteT = setTimeout(() => note(), 6500); };
+    let noteT = 0; let noted = null; const note = (k, ms = 6500) => { noted = k || null; $('note').textContent = k ? say(k) : ''; $('note').hidden = !k; clearTimeout(noteT); if (k && ms < 1e6) noteT = setTimeout(() => note(), ms); };
     function clearFog() { if (st.fog < .005) return false; ownFog = true; const a = st.fog, t1 = performance.now(), f = () => { const k = Math.min(1, (performance.now() - t1) / 2600); st.fog = a * (1 - k * k * (3 - 2 * k)); $('fog').value = st.fog; fresh = Math.max(fresh, 1); if (k < 1 && !calm) requestAnimationFrame(f); else { st.fog = 0; $('fog').value = 0; } }; f(); return true; }
     function see(q) {
       const tall = wide() < .8 ? 1.5 : 1; if (tight.matches) sights(false);
@@ -338,12 +340,13 @@
     const pts = new Map(); let pd = 0, moved = 0;
     cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]); moved = 0; pd = 0; $('about').hidden || panel(false); });
     cv.addEventListener('pointermove', e => { const p = pts.get(e.pointerId); if (!p) return; const dx = e.clientX - p[0], dy = e.clientY - p[1]; p[0] = e.clientX; p[1] = e.clientY; moved += Math.abs(dx) + Math.abs(dy);
-      if (pts.size === 1) { const k = st.fov / innerHeight; if (moved > 4) { fly = null; track = null; only = null; } st.yaw -= dx * k; st.pitch = clamp(st.pitch + dy * k, -80, 75); } else { const [a, b] = [...pts.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pd) st.fov = clamp(st.fov * pd / d, 6, 78); pd = d; } });
+      if (pts.size === 1) { const k = st.fov / innerHeight; if (moved > 4) { fly = null; track = null; only = null; } st.yaw -= dx * k; st.pitch = clamp(st.pitch + dy * k, -80, 75); if (ride?.on && moved > 4) ride.free(); } else { const [a, b] = [...pts.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pd) st.fov = clamp(st.fov * pd / d, 6, 78); pd = d; } });
     for (const n of ['pointerup', 'pointercancel']) cv.addEventListener(n, e => { if (pts.delete(e.pointerId) && n === 'pointerup' && moved < 5 && !st.ui) ui(true); pd = 0; });
     cv.addEventListener('wheel', e => { e.preventDefault(); st.fov = clamp(st.fov * Math.exp(e.deltaY * .0012), 6, 78); }, { passive: false });
     const keys = {}; addEventListener('keydown', e => { if (/INPUT|SELECT/.test(e.target.tagName) && e.key !== 'Escape') return; if (e.metaKey || e.ctrlKey || e.altKey) return; const k = e.key.toLowerCase(); keys[k] = 1; if (k === ' ' && e.target === document.body) { e.preventDefault(); $('play').click(); } if (k === 'h') ui(!st.ui); if (k === 'escape') { if (!st.ui) ui(true); else { panel(false); if (!$('quality').hidden) pic(false); if (!$('sightp').hidden) sights(false); } } if (k.startsWith('arrow')) e.preventDefault(); }); addEventListener('keyup', e => { keys[e.key.toLowerCase()] = 0; }); addEventListener('blur', () => { for (const k in keys) keys[k] = 0; });
     for (const [id, d] of [['wf', 1], ['wb', -1]]) { const b = $(id); b.onpointerdown = e => { b.setPointerCapture(e.pointerId); st.walk = d; }; b.onpointerup = b.onpointercancel = b.onlostpointercapture = () => st.walk = 0; b.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); st.walk = d; } }; b.onkeyup = b.onblur = () => st.walk = 0; }
     function move(dt) {
+      if (ride?.on) { const t = ((keys.arrowright || 0) - (keys.arrowleft || 0)) * 40 * dt, p = ((keys.arrowup || 0) - (keys.arrowdown || 0)) * 25 * dt; if (t || p) { ride.free(); st.yaw += t; st.pitch = clamp(st.pitch + p, -80, 75); } fly = null; ride.move(dt); return; }
       if (fly) { fly.t += dt / fly.dur; const t = clamp(fly.t, 0, 1), e = t * t * t * (t * (t * 6 - 15) + 10), i = 1 - e; eye.set(0, 0, 0).addScaledVector(fly.a, i * i).addScaledVector(fly.c, 2 * i * e).addScaledVector(fly.b, e * e); st.yaw = fly.y0 + fly.dy * e; st.pitch = mix(fly.p0, fly.p1, e); st.fov = mix(fly.f0, fly.f1, e); if (t >= 1) fly = null; return; }
       const tr = ((keys.arrowright || 0) - (keys.arrowleft || 0)) * 40 * dt, f = (keys.w || keys.arrowup || 0) - (keys.s || keys.arrowdown || 0) + st.walk, sd = (keys.d || 0) - (keys.a || 0); st.yaw += tr; if (tr || f || sd) { track = null; only = null; }
       if ((f || sd) && st.perch) return go(st.spot, 1.4, { yaw: st.yaw, pitch: st.pitch, fov: st.fov, s: st.s, o: 0 });
@@ -351,7 +354,7 @@
       else if (f || sd) { const p = path.at(st.s), d = dirOf(st.yaw, 0), al = d.x * p.tx + d.z * p.tz, ac = d.x * p.nx + d.z * p.nz, v = 2.1 * dt; const g = Math.abs(al) > .25 ? Math.sign(al) : 1; st.s = clamp(st.s + (f * g + sd * (-d.z * p.tx + d.x * p.tz) * .6) * v, 1.5, path.L - 1.5); st.o = clamp(st.o + (f * ac * .5 + sd * (-d.z * p.nx + d.x * p.nz) * .6) * v, -.5, .5); eye.copy(spotPos(st)); }
     }
 
-    Lang.on(() => { dateText(); wxText(); playing(st.play); showQ(); showSights(); note(); });
+    Lang.on(() => { dateText(); wxText(); playing(st.play); showQ(); showSights(); if (ride?.on) { $('note').textContent = noted ? say(noted) : ''; ride.hud(true); } else note(); });
     // phones and short screens: extras fold into one menu, and the date moves in with them
     const tight = matchMedia('(max-width:760px),(max-height:520px)'), menu = on => { document.body.classList.toggle('menu', on); $('more').setAttribute('aria-expanded', on); }, fold = () => { menu(false); tight.matches ? $('menu').append($('datel')) : document.querySelector('.row').append($('datel')); };
     tight.addEventListener('change', fold); fold(); $('more').onclick = () => { const on = !document.body.classList.contains('menu'); if (on) panel(false); menu(on); }; for (const k of ['sights', 'pic', 'hide', 'info', 'full', 'photo']) $(k).addEventListener('click', () => menu(false));
@@ -359,19 +362,22 @@
 
     // ---- go ----
     // the line runs in the daytime; in Now the cabins stand still outside its usual hours
-    const stir = dt => { const m = st.live ? local().min : 720; life.step(dt, sunNow().el, sky.rain, m >= 9 * 60 && m < 19 * 60); };
+    const stir = dt => { const m = st.live ? local().min : 720; for (const g of lines) { const on = !!ride?.on && eye.z > g.a - 380 && eye.z < g.b + 380; if (g.far.visible === on) { g.far.visible = !on; for (const q of g.near) q.visible = on; seen = null; } } life.step(dt, sunNow().el, sky.rain, m >= 9 * 60 && m < 19 * 60); };
     if (st.rise) { range(); newDate(); st.off = calm ? 4 : START; } if (st.live) st.off = local().min - sunset; $('fog').value = st.fog; dateText(); playing(st.play); const first = firstSpot();
     await step('s5'); if (st.live && await firstWx) { setSky(true); breeze(); air(); } go('air', 0); stir(0); draw(); for (let i = 1; i <= (self.CLOUDN || 8); i++) { mCloud.blendAlpha = 1 / i; frame++; clouds(NS); await tick(); } mCloud.blendAlpha = small ? .14 : .1; draw(); $('load').classList.add('gone'); setTimeout(() => $('load').remove(), 1600);
     if (calm) go(first, 0); else { eye.y += 7; go(first, 10); }
     if (!self.SKY_DEBUG) overture();
+    ride = Ride({ World, st, eye, calm, life, $, say, audio, note, go, wrap, sky: () => sky, cabins: CABINS, day: () => !roosting(), fresh: () => { fresh = 2; reset = 1; seen = null; }, inside: life.inside, duck: on => musG?.gain.setTargetAtTime(on ? .16 : .34, ac.currentTime, .8),
+      veil: f => { fly = null; track = only = null; sights(false); $('sights').blur(); cv.classList.add('turn'); setTimeout(() => { f(); requestAnimationFrame(() => cv.classList.remove('turn')); }, calm ? 0 : 480); }, leave: top => { if (!top) go('air', 0); go(top ? 'south' : firstSpot(), top ? 0 : 8); } });
+    if (!self.SKY_DEBUG && location.hash === '#ride') ride.start();
     let t0 = performance.now(), sway = 0, sightT = 0;
     function loop(t) {
       requestAnimationFrame(loop); const raw = t - t0, dt = Math.min(raw, 100) / 1000; t0 = t; if (!raw) return;
-      if (!calm) U.uT.value += dt * (st.play ? 1.6 : 1); if (st.live) follow(); else if (st.play) { st.off += dt * .42; if (st.off >= RANGE[1]) { st.off = RANGE[1]; playing(false); } } if (mus) mus.bright = ss(-10, 5, sunNow().el); if (snd) { snd.wet.gain.setTargetAtTime(sky.rain * .16, snd.C.currentTime, 1.5); const e = sunNow().el; snd.bugs.gain.value = ss(6, -5, e) * .8 + .12; if (st.snd && st.rise && Math.random() < dt * (.25 + 1.3 * ss(-7, -1, e))) bird(); }
-      if (!calm) stir(dt); move(dt); follower(dt); if (!$('sightp').hidden && t - sightT > 2000) { sightT = t; showSights(); } const y = eye.y; if (!calm && !fly && st.spot !== 'air') { sway += dt; eye.y += Math.sin(sway * 1.05) * .012 + Math.sin(sway * 2.3) * .004; } clouds(1); draw(); eye.y = y; read(); drawNames();
+      if (!calm) U.uT.value += dt * (st.play ? 1.6 : 1); if (st.live) follow(); else if (st.play) { st.off += dt * (ride?.on ? (ride.paused || ride.done ? 0 : ride.rate) : .42); if (st.off >= RANGE[1]) { st.off = RANGE[1]; playing(false); } } if (mus) mus.bright = ss(-10, 5, sunNow().el); if (snd) { snd.wet.gain.setTargetAtTime(sky.rain * .16, snd.C.currentTime, 1.5); const e = sunNow().el; snd.bugs.gain.value = ss(6, -5, e) * .8 + .12; if (st.snd && st.rise && Math.random() < dt * (.25 + 1.3 * ss(-7, -1, e))) bird(); }
+      move(dt); if (!calm || ride?.on) stir(dt); follower(dt); if (!$('sightp').hidden && t - sightT > 2000) { sightT = t; showSights(); } const y = eye.y; if (!calm && !fly && st.spot !== 'air' && st.spot !== 'ride') { sway += dt; eye.y += Math.sin(sway * 1.05) * .012 + Math.sin(sway * 2.3) * .004; } clouds(1); draw(); eye.y = y; read(); drawNames();
       tune(raw, t);
     }
-    if (!self.SKY_DEBUG) requestAnimationFrame(loop); else self.sky = { Q, tune, showQ, dims: () => [W, H, OW, OH], st, eye, U, draw, clouds, go, read, life, stir, see: k => see(SIGHTS.find(q => q[0] === k)), follower, get track() { return track; }, dateText, newDate, firstSpot, mode(r) { st.rise = r; range(); newDate(); air(); skyKey = smKey = ''; dateText(); }, drawNames, names, sun: sunNow, R, fresh: () => { fresh = 2; reset = 1; }, weather: j => { wx = readWx(j); setSky(!!wx); breeze(); air(); skyKey = smKey = ''; light(); newClouds(); return wx; }, expo: v => EXPO = v, move, azSet };
+    if (!self.SKY_DEBUG) requestAnimationFrame(loop); else self.sky = { Q, tune, showQ, dims: () => [W, H, OW, OH], st, eye, U, draw, clouds, go, read, life, stir, get ride() { return ride; }, see: k => see(SIGHTS.find(q => q[0] === k)), follower, get track() { return track; }, dateText, newDate, firstSpot, mode(r) { st.rise = r; range(); newDate(); air(); skyKey = smKey = ''; dateText(); }, drawNames, names, sun: sunNow, R, fresh: () => { fresh = 2; reset = 1; }, weather: j => { wx = readWx(j); setSky(!!wx); breeze(); air(); skyKey = smKey = ''; light(); newClouds(); return wx; }, expo: v => EXPO = v, move, azSet };
     self.ready = true;
   }
   start().catch(e => { console.error(e); fail('eLoad'); });
