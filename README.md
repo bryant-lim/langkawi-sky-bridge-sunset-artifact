@@ -2,7 +2,7 @@
 
 Stand on Malaysia's Langkawi Sky Bridge and watch the sun go down, or come up, over a sea of drifting fog. It is a live 3D scene that runs in your browser, on a computer or a phone.
 
-![The Langkawi Sky Bridge hanging from its pylon above the fog at sunset](preview.jpg)
+![The Langkawi Sky Bridge hanging from its pylon above the fog at sunrise](preview.jpg)
 
 ## What you can do
 
@@ -15,7 +15,7 @@ Stand on Malaysia's Langkawi Sky Bridge and watch the sun go down, or come up, o
 
 ## What is real
 
-The mountains and islands come from satellite elevation data, the curve of the deck follows its mapped position, and the pylon is its published 81.5 m. The trees, rock faces, sea, clouds and fog are simulated, and the gap beneath the bridge was shaped by hand from photographs.
+The mountains and islands come from satellite elevation data, the curve of the deck follows its mapped position, and the pylon is its published 81.5 m. The trees, rock faces, sea, clouds, fog and stars are simulated, and the gap beneath the bridge was shaped by hand from photographs.
 
 ## Run it
 
