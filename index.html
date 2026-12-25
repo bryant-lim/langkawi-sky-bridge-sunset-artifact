@@ -17,7 +17,7 @@
   <button id="more" aria-expanded="false" aria-controls="menu" data-ta="more" aria-label="Menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
   <nav id="menu" data-ta="opts" aria-label="View options">
     <div class="spots lang" role="group" data-ta="langs" aria-label="Language"><button data-lang="en" lang="en" aria-label="English">EN</button><button data-lang="ms" lang="ms" aria-label="Bahasa Melayu">BM</button><button data-lang="zh" lang="zh-Hans">中文</button></div>
-    <button id="music" aria-pressed="false" data-t="music">Music</button><button id="sound" aria-pressed="false" data-t="nature">Nature sounds</button><button id="label" aria-pressed="false" data-t="names">Place names</button><button id="pic" aria-expanded="false" aria-controls="quality" data-t="quality">Quality</button><button id="photo" hidden data-t="photo">Save photo</button><button id="full" data-t="full">Full screen</button><button id="hide" data-t="hide">Hide</button><button id="info" aria-expanded="false" aria-controls="about" data-t="about">About</button>
+    <button id="music" aria-pressed="false" data-t="music">Music</button><button id="sound" aria-pressed="false" data-t="nature">Nature sounds</button><button id="sights" aria-expanded="false" aria-controls="sightp" data-t="sights">Sights</button><button id="label" aria-pressed="false" data-t="names">Place names</button><button id="pic" aria-expanded="false" aria-controls="quality" data-t="quality">Quality</button><button id="photo" hidden data-t="photo">Save photo</button><button id="full" data-t="full">Full screen</button><button id="hide" data-t="hide">Hide</button><button id="info" aria-expanded="false" aria-controls="about" data-t="about">About</button>
   </nav>
 </header>
 <aside id="about" hidden data-ta="aboutView" aria-label="About this view">
@@ -36,6 +36,9 @@
   <p data-t="pPic"></p>
   <h2 data-t="hMove"></h2>
   <p data-t="pMove"></p>
+  <h2 data-t="hSee"></h2>
+  <p data-t="pSee1"></p>
+  <p data-t="pSee2"></p>
   <h2 data-t="hWx"></h2>
   <p data-t="pWx"></p>
   <p class="src" data-t="src"></p>
@@ -48,6 +51,11 @@
   <div class="qr"><span data-t="detail">Detail</span><div class="spots" role="group" data-ta="detailIn" aria-label="Detail in fog, clouds, water and leaves"><button data-d="0" data-t="low">Low</button><button data-d="1" data-t="medium">Medium</button><button data-d="2" data-t="high">High</button></div></div>
   <p id="qnote"></p><p id="fps" data-t="measuring">Measuring speed…</p>
 </aside>
+<aside id="sightp" hidden data-ta="hSights" aria-label="What you can see from here">
+  <div class="qh"><h2 data-t="hSights">What you can see from here</h2><button id="sclose" data-t="close">Close</button></div>
+  <div id="sightlist"></div>
+</aside>
+<p id="note" role="status" hidden></p>
 <footer class="ui">
   <div class="now"><output id="clock"></output><span id="phase"></span></div>
   <div class="when">

@@ -242,6 +242,20 @@ void main(){ vec3 v=normalize(vP-cameraPosition), n=normalize(vN); if(!gl_FrontF
   if(m<.5&&uWet>.02&&n.y>.5){ // water on the deck mirrors the rails, cables and pylon, then the sky
     vec3 wn=normalize(vec3((texture(tN,vec3(vP.xz/.7,uT*.05)).ab-.5)*mix(.09,.010,pud),1.).xzy); float c=clamp(dot(wn,-v),0.,1.),F=(.02+.98*pow(1.-c,5.))*mix(.80*uWet,1.,pud); vec3 rr=reflect(v,wn); vec4 q=texture(tRefl,gl_FragCoord.xy/uScr+wn.xz*vec2(.5,.9)*mix(.6,.25,pud)); vec3 sk=mirror(rr,mix(.35,.03,pud)); o.rgb=mix(o.rgb*(1.-.40*pud),sk*(1.-q.a)+q.rgb,clamp(F,0.,1.)); } }`;
 
+// Harbour, lighthouse and runway: plain painted surfaces, some of them lamps after dark
+GL.shoreV = GL.curve + `in vec4 aCol; out vec3 vP; out vec3 vN; out vec4 vC; void main(){ vP=position; vN=normal; vC=aCol; gl_Position=projectionMatrix*viewMatrix*vec4(bend(position),1.); }`;
+GL.shoreF = GL.lit + `in vec3 vP; in vec3 vN; in vec4 vC; out vec4 o; uniform float uNight,uNX; void main(){ vec3 v=normalize(vP-cameraPosition),n=normalize(vN); if(dot(n,v)>.2)n=-n; o=vec4(min(shadeLit(vP,n,v,vC.rgb,.75,.04,0.,1.,1.),vec3(6.))+vec3(1.,.80,.50)*vC.a*uNight*uNX*.10,1.); }`;
+
+// Cabins and birds. iPos: place and heading, iAct: bank, wing angle, pitch, size
+GL.moverV = `in vec3 aTop; in vec3 aBot; in vec2 aW; in vec4 iPos; in vec4 iAct; uniform float uSpan; out vec3 vP; out vec3 vN; out vec3 vA; out vec3 vB; out float vK;
+void main(){ vec3 p=position,n=normal; float w=abs(aW.x);
+  if(w>0.){ float e=sign(aW.x), x=w*uSpan, elbow=uSpan*.42, a=iAct.y, b=iAct.y*.55-.10-max(0.,-iAct.y)*.5, r=min(x,elbow), q=max(0.,x-elbow); // the hand lags behind the arm
+    float t=x>elbow?a+b:a; vec2 h=vec2(cos(a),sin(a))*r+vec2(cos(a+b),sin(a+b))*q; float y=p.y; p.x=e*(h.x-sin(t)*y); p.y=h.y+cos(t)*y; n=normalize(vec3(-e*sin(t),cos(t),n.z)); p.z+=max(0.,-iAct.y)*q*.25; }
+  p*=iAct.w; float cb=cos(iAct.x),sb=sin(iAct.x),cp=cos(iAct.z),sp=sin(iAct.z),cy=cos(iPos.w),sy=sin(iPos.w); mat3 B=mat3(cb,-sb,0.,sb,cb,0.,0.,0.,1.),Q=mat3(1.,0.,0.,0.,cp,sp,0.,-sp,cp),Y=mat3(cy,0.,sy,0.,1.,0.,-sy,0.,cy); mat3 M=Y*Q*B;
+  vP=iPos.xyz+M*p; vN=M*n; vA=aTop; vB=aBot; vK=aW.y+(w>0.?2.:0.); gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.); }`;
+GL.moverF = GL.lit + `in vec3 vP; in vec3 vN; in vec3 vA; in vec3 vB; in float vK; out vec4 o; uniform float uClip;
+void main(){ if(vP.y<uClip)discard; vec3 v=normalize(vP-cameraPosition),n=normalize(vN); vec3 alb=vA; float r=.62,s=.04,tr=0.; if(vK>1.5){ if(dot(n,v)>0.){ n=-n; alb=vB; } tr=.35; } else if(vK>.5){ alb=vA; r=.10; s=.07; } if(dot(n,v)>.2)n=-n; o=vec4(min(shadeLit(vP,n,v,alb,r,s,tr,1.,1.),vec3(5.)),1.); }`;
+
 // ---------- volumetric fog, half resolution, four depth slices ----------
 GL.fogFn = `
 uniform sampler2D tHb; uniform float uFogTop, uWind;
