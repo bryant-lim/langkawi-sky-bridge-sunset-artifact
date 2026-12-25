@@ -88,8 +88,9 @@
 
     await step('s3');
     U.tLeaf.value = World.leafTex(); const T = World.trees(small ? .5 : 1);
+    const groves = []; let seen = null;
     const inst = (g, list, cardsOn) => { if (!list.length) return { visible: true }; const q = new THREE.InstancedBufferGeometry(); q.index = g.index; for (const a in g.attributes) q.setAttribute(a, g.attributes[a]); const A = new Float32Array(list.length * 4), B = new Float32Array(list.length * 4); list.forEach((t, i) => { A.set(t.slice(0, 4), i * 4); B.set(t.slice(4), i * 4); }); q.setAttribute('aPos', new THREE.InstancedBufferAttribute(A, 4)); q.setAttribute('aVar', new THREE.InstancedBufferAttribute(B, 4)); q.instanceCount = list.length;
-      const m = new THREE.Mesh(q, new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: GL.treeV, fragmentShader: GL.treeF, uniforms: { ...U, uCards: { value: cardsOn } }, side: cardsOn ? THREE.DoubleSide : THREE.FrontSide })); m.frustumCulled = false; scene.add(m); return m; };
+      const m = new THREE.Mesh(q, new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: GL.treeV, fragmentShader: GL.treeF, uniforms: { ...U, uCards: { value: cardsOn } }, side: cardsOn ? THREE.DoubleSide : THREE.FrontSide })); m.frustumCulled = false; scene.add(m); q.attributes.aPos.setUsage(THREE.DynamicDrawUsage); q.attributes.aVar.setUsage(THREE.DynamicDrawUsage); groves.push({ q, A: A.slice(), B: B.slice(), n: list.length }); return m; };
     const l0 = World.lump(small ? 0 : 1, .75), farSet = [], farCards = { set visible(v) { for (const m of farSet) m.visible = v; } }, dist = t => Math.hypot(t[0], t[2]), R1 = small ? 130 : 165;
     for (let k = 0; k < 4; k++) { const near = T.near.filter(t => t.kind === k), hero = T.hero.filter(t => t.kind === k), [massN, leafN] = World.crown(k, small ? 80 : 190, small ? 0 : 1, small ? 4 : 5), [massF, leafF] = World.crown(k, small ? 20 : 60, 0, 3);
       inst(massN, near, 0); inst(leafN, near, 1); inst(massF, hero, 0); inst(leafF, hero.filter(t => dist(t) < R1), 1); farSet.push(inst(leafF, hero.filter(t => dist(t) >= R1), 1)); }
@@ -141,8 +142,15 @@
       const e = s.el, stops = [[-14, 330], [-10, 190], [-7, 72], [-5, 20], [-3, 5.6], [-1.2, 1.5], [0, .76], [3, .40], [8, .27], [20, .20]]; let i = 0; while (i < stops.length - 2 && e > stops[i + 1][0]) i++; const [a, A] = stops[i], [b, B] = stops[i + 1]; mFinal.uniforms.uExp.value = Math.exp(mix(Math.log(A), Math.log(B), clamp((e - a) / (b - a), 0, 1))) * EXPO; U.uNight.value = ss(-1.5, -10, e); const sk = skyline(s.az); U.uGl.value = ss(sk - .27, sk + .27, e); return s;
     }
     let EXPO = 1.0;
+    // only send trees the camera can see, with a margin so small movements need no new pass
+    function cull() {
+      const f = st.fov, asp = cam.aspect; if (seen && Math.abs(wrap(st.yaw - seen[0])) < 2 && Math.abs(st.pitch - seen[1]) < 2 && Math.abs(f - seen[2]) < 1 && Math.abs(asp - seen[3]) < .01 && eye.distanceToSquared(seen[4]) < 4) return; seen = [st.yaw, st.pitch, f, asp, eye.clone()];
+      const e = cam.matrixWorld.elements, tv = Math.tan(Math.min(80, f / 2 + 3) * rad), th = Math.tan(Math.min(80, Math.atan(Math.tan(f / 2 * rad) * asp) / rad + 3) * rad), kv = Math.hypot(1, tv), kh = Math.hypot(1, th), { x, y, z } = eye;
+      for (const { q, A, B, n } of groves) { const P = q.attributes.aPos, V = q.attributes.aVar, a = P.array, b = V.array; let k = 0; for (let i = 0; i < n * 4; i += 4) { const X = A[i] - x, Y = A[i + 1] - y, Z = A[i + 2] - z, r = A[i + 3] * 2.8 + 3, d = -(X * e[8] + Y * e[9] + Z * e[10]); if (d < -r) continue; if (Math.abs(X * e[0] + Y * e[1] + Z * e[2]) > d * th + r * kh || Math.abs(X * e[4] + Y * e[5] + Z * e[6]) > d * tv + r * kv) continue; for (let c = 0; c < 4; c++) { a[k + c] = A[i + c]; b[k + c] = B[i + c]; } k += 4; }
+        q.instanceCount = k / 4; P.needsUpdate = V.needsUpdate = true; for (const t of [P, V]) { t.clearUpdateRanges(); t.addUpdateRange(0, Math.max(4, k)); } }
+    }
     function draw() {
-      size(); cam.position.copy(eye); cam.rotation.set(st.pitch * rad, -st.yaw * rad, 0); cam.fov = st.fov; cam.aspect = W / H; cam.updateProjectionMatrix(); cam.updateMatrixWorld();
+      size(); cam.position.copy(eye); cam.rotation.set(st.pitch * rad, -st.yaw * rad, 0); cam.fov = st.fov; cam.aspect = W / H; cam.updateProjectionMatrix(); cam.updateMatrixWorld(); cull();
       vp.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); mTaa.uniforms.uInvN.value.copy(vp).invert(); const J = mTaa.uniforms.uJ.value.set(halton(frame % 32 + 1, 2) - .5, halton(frame % 32 + 1, 3) - .5), pe = cam.projectionMatrix.elements; pe[8] -= 2 * J.x / W; pe[9] -= 2 * J.y / H; cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert(); vpj.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); U.uInv.value.copy(vpj).invert(); U.uFov.value = st.fov * rad; U.uPix.value = 2 * Math.tan(st.fov * rad / 2) / H; U.uFrame.value = frame;
       U.uFogAmt.value = st.fog; U.uFogTop.value = mix(330, 640, Math.pow(st.fog, 1.1)); light();
       R.setRenderTarget(rScene); R.setClearColor(0x000000, 0); R.clear(); R.render(scene, cam); mirrorPass(); R.setRenderTarget(rBr); R.setClearColor(0x000000, 0); R.clear(); R.render(bScene, cam); const far = Math.max(170, Math.hypot(eye.x - 8, eye.y - 660, eye.z) + 80); U.uS.value.set(far * .153, far * .418, far);

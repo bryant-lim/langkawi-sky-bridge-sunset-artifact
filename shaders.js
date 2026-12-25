@@ -153,10 +153,10 @@ vec3 mirror(vec3 r,float rough){ float w=.10+rough*.55; vec3 h=normalize(vec3(r.
   vec3 lo=(skyL(normalize(vec3(h.x,.09,h.z)))*.55+skyL(vec3(0.,1.,0.))*.35)*mix(.30,.95,uFogAmt); return mix(lo,up,smoothstep(-w,w*.9,r.y)); }
 vec3 shadeLit(vec3 p,vec3 n,vec3 v,vec3 alb,float rough,float spec,float trans,float ao,float sh){
   vec3 S=sunAt(p)*hillShade(p)*sh; float nl=max(dot(n,uSun),0.); vec3 h=normalize(uSun-v); float nh=max(dot(n,h),0.);
-  float a=rough*rough,a2=a*a, D=a2/(PI*pow(nh*nh*(a2-1.)+1.,2.)); float F=spec+(1.-spec)*pow(1.-max(dot(h,-v),0.),5.);
+  float a=rough*rough,a2=a*a, D=a2/(PI*pow(nh*nh*(a2-1.)+1.,2.)); float F=spec+(1.-spec)*pow(1.-clamp(dot(h,-v),0.,1.),5.);
   vec3 c=alb/PI*S*nl + S*nl*min(D*F*.25/max(.15,max(dot(n,-v),nl)),9.);
   c+=alb/PI*S*trans*(.25+.75*pow(max(dot(v,uSun),0.),3.));         // light through leaves
-  c+=alb/PI*ambient(n)*ao; vec3 r=reflect(v,n); float fr=spec+(1.-spec)*pow(1.-max(dot(n,-v),0.),5.)*(1.-rough)*(1.-rough); if(fr>.012)c+=mirror(r,rough)*fr*(1.-rough*.55)*ao*mix(.8,1.,sh);
+  c+=alb/PI*ambient(n)*ao; vec3 r=reflect(v,n); float fr=spec+(1.-spec)*pow(1.-clamp(dot(n,-v),0.,1.),5.)*(1.-rough)*(1.-rough); if(fr>.012)c+=mirror(r,rough)*fr*(1.-rough*.55)*ao*mix(.8,1.,sh);
   return c; }
 `;
 GL.curve = `const float R2=2.*6371000.*1.16; vec3 bend(vec3 p){ p.y-=dot(p.xz,p.xz)/R2; return p; }`;
@@ -211,7 +211,8 @@ void main(){ vec3 v=normalize(vP-cameraPosition); vec3 n=normalize(vN); float ao
   // each tree has its own green; young leaves at the crown's edge are paler, and a few trees flush red as they do here
   vec3 alb=mix(vec3(.020,.046,.014),vec3(.080,.112,.026),vC.x); alb=mix(alb,vec3(.13,.085,.030),smoothstep(.93,.97,vC.y)*.7); float young=smoothstep(.55,1.1,vC.w)*smoothstep(.45,.9,tone); alb*=.70+.75*tone; alb=mix(alb,mix(vec3(.15,.19,.035),vec3(.20,.075,.035),step(.90,vC.y)),young*.45); if(uCards<.5)alb*=.62;
   if(bark){ alb=vec3(.23,.20,.16)*(.6+.7*texture(tN,vP/vec3(.9,3.,.9)).a); rough=.85; spec=.02; tr=0.; }
-  float lit=mix(.10,1.,exp(-vL.x*1.55));
+  rough=mix(rough,.92,smoothstep(25.,170.,dist)); // many small leaves in one pixel average out to matte
+  float lit=mix(.10,1.,exp(-max(vL.x,0.)*1.55));
   o=vec4(min(shadeLit(vP,n,v,alb,rough,spec,tr,ao,lit),vec3(5.)),1.); }`; // no single leaf outshines the scene
 
 // Bridge and structures. aM: r material, g along-length, b v
@@ -237,7 +238,7 @@ void main(){ vec3 v=normalize(vP-cameraPosition), n=normalize(vN); if(!gl_FrontF
   vec3 nx=dFdx(n),ny=dFdy(n); float a2=r*r*r*r+min(.5*(dot(nx,nx)+dot(ny,ny)),.22); r=sqrt(sqrt(a2)); vec3 sp=vM.z<0.?vP+n*.10+uSun*.28:vP;
   o=vec4(shadeLit(vP,n,v,alb,r,s,tr,ao,shadowMap(sp,n)),1.);
   if(m<.5&&uWet>.02&&n.y>.5){ // water on the deck mirrors the rails, cables and pylon, then the sky
-    vec3 wn=normalize(vec3((texture(tN,vec3(vP.xz/.7,uT*.05)).ab-.5)*mix(.09,.010,pud),1.).xzy); float c=max(dot(wn,-v),0.),F=(.02+.98*pow(1.-c,5.))*mix(.80*uWet,1.,pud); vec3 rr=reflect(v,wn); vec4 q=texture(tRefl,gl_FragCoord.xy/uScr+wn.xz*vec2(.5,.9)*mix(.6,.25,pud)); vec3 sk=mirror(rr,mix(.35,.03,pud)); o.rgb=mix(o.rgb*(1.-.40*pud),sk*(1.-q.a)+q.rgb,clamp(F,0.,1.)); } }`;
+    vec3 wn=normalize(vec3((texture(tN,vec3(vP.xz/.7,uT*.05)).ab-.5)*mix(.09,.010,pud),1.).xzy); float c=clamp(dot(wn,-v),0.,1.),F=(.02+.98*pow(1.-c,5.))*mix(.80*uWet,1.,pud); vec3 rr=reflect(v,wn); vec4 q=texture(tRefl,gl_FragCoord.xy/uScr+wn.xz*vec2(.5,.9)*mix(.6,.25,pud)); vec3 sk=mirror(rr,mix(.35,.03,pud)); o.rgb=mix(o.rgb*(1.-.40*pud),sk*(1.-q.a)+q.rgb,clamp(F,0.,1.)); } }`;
 
 // ---------- volumetric fog, half resolution, four depth slices ----------
 GL.fogFn = `
@@ -319,7 +320,11 @@ vec3 sunDisc(vec3 d){ // flattened by refraction as it nears the sea
   vec3 T=sunT(660.,max(d.y,-.0135)); return T*(.42+.58*mu)*k*uE*900.; }
 float star(vec3 d){ vec3 p=d*190.,i=floor(p),f=p-i-.5; vec3 h=fract(sin(vec3(dot(i,vec3(127.1,311.7,74.7)),dot(i,vec3(269.5,183.3,246.1)),dot(i,vec3(113.5,271.9,124.6))))*43758.5453); float r=length(f-(h-.5)*.7); return step(.986,h.x)*smoothstep(.16,.0,r)*(.3+h.y*h.y*2.5); }
 vec3 aur(vec3 d){ float a=acos(clamp(dot(d,uSun),-1.,1.))*57.2958; return sunT(660.,max(uSun.y,-.0135))*uE*(exp(-a/.55)*2.2+exp(-a/2.2)*.42+exp(-a/7.)*.06)*smoothstep(-.021,-.010,uSun.y); }
-vec3 skyAll(vec3 d,bool full){ vec3 L=skyL(d); if(full){ L+=aur(d); L+=sunDisc(d); if(uNight>0.)L+=star(d)*uNight*vec3(.9,.95,1.)*.010*smoothstep(0.,.25,d.y); } vec4 c=cloudAt(d,0.); return L*(1.-c.r)+cloudCol(c,d)*c.r; }
+// faint stars between the bright ones, and the Milky Way with its dust lanes
+vec3 night(vec3 d){ vec3 p=d*430.,i=floor(p),f=p-i-.5; vec3 h=fract(sin(vec3(dot(i,vec3(127.1,311.7,74.7)),dot(i,vec3(269.5,183.3,246.1)),dot(i,vec3(113.5,271.9,124.6))))*43758.5453); float b=dot(d,vec3(.564,.228,-.795)), g=exp(-b*b/.034), n=texture(tN,d*1.3).a*.45+texture(tN,d*4.1).a*.33+texture(tN,d*11.).a*.22, lane=smoothstep(.42,.62,texture(tN,d*2.1+.3).a)*exp(-b*b/.006);
+  float s=step(.985-.02*g,h.x)*smoothstep(.42,.0,length(f-(h-.5)*.3))*(.25+h.y*.8); vec3 tint=mix(vec3(1.,.82,.66),vec3(.72,.84,1.),h.z);
+  return star(d)*2.6*mix(vec3(1.),tint,.7)+s*tint+g*g*(.006+.027*smoothstep(.40,.72,n))*(1.-.8*lane)*mix(vec3(.80,.86,1.),vec3(1.,.86,.72),g*n); }
+vec3 skyAll(vec3 d,bool full){ vec3 L=skyL(d); if(full){ L+=aur(d); L+=sunDisc(d); if(uNight>0.)L+=night(d)*uNight*uNight*.010*smoothstep(.0,.3,d.y); } vec4 c=cloudAt(d,0.); return L*(1.-c.r)+cloudCol(c,d)*c.r; }
 uniform sampler2D tHb,tHf; uniform float uSeaN;
 // Hills and islands mirrored in the water: walk the reflected ray over the elevation maps.
 float landH(vec2 p){ vec2 u=p/10240.+.5; if(all(greaterThan(u,vec2(.004)))&&all(lessThan(u,vec2(.996))))return textureLod(tHb,u,1.).r; u=p/124000.+.5; return all(greaterThan(u,vec2(0.)))&&all(lessThan(u,vec2(1.)))?textureLod(tHf,u,0.).r:0.; }
@@ -331,7 +336,7 @@ vec3 sea(vec3 d,float t){
   sl=transpose(wd)*(sl*vec2(.62,1.55)); float gust=texture(tN,vec3(p.xz/5200.,uT*.002)).a*.7+texture(tN,vec3((wd*p.xz)*vec2(.25,1.)/2300.,uT*.004)).a*.3; float rough=mix(.055,.13,smoothstep(.35,.65,gust));
   vec3 n=normalize(vec3(-sl.x*rough*6.,1.,-sl.y*rough*6.)); vec3 r=reflect(d,n); r.y=abs(r.y); vec3 rr=normalize(r+vec3(0.,rough*.9,0.));
   float F=.02+.98*pow(1.-clamp(dot(n,-d),0.,1.),5.); F*=.82; float el=asin(rr.y); vec3 refl=skyL(rr); vec4 c=(cloudAt(rr,1.)+cloudAt(normalize(rr+vec3(0,.05,0)),1.)+cloudAt(normalize(rr+vec3(0,.13,0)),1.))/3.; refl=refl*(1.-c.r)+cloudCol(c,rr)*c.r; if(uSeaN>1.){ vec4 lr=landRefl(p,normalize(vec3(r.x,max(r.y,.002),r.z)),.035+rough*.45); refl=mix(refl,lr.rgb,lr.a*.92); }
-  vec3 h=normalize(uSun-d); vec2 sp=h.xz/max(h.y,.02)+sl*rough*5.; float s2=rough*rough*1.25; float D=exp(-dot(sp,sp)/s2)/(PI*s2*pow(max(h.y,.05),4.)); float Fh=.02+.98*pow(1.-max(dot(h,-d),0.),5.);
+  vec3 h=normalize(uSun-d); vec2 sp=h.xz/max(h.y,.02)+sl*rough*5.; float s2=rough*rough*1.25; float D=exp(-dot(sp,sp)/s2)/(PI*s2*pow(max(h.y,.05),4.)); float Fh=.02+.98*pow(1.-clamp(dot(h,-d),0.,1.),5.);
   float cl=cloudAt(normalize(vec3(uSun.x,max(uSun.y,.004),uSun.z)),0.).r; vec3 gl=sunT(1.,uSun.y+.010)*uE*D*Fh*.25/max(gz,.05)*(1.-cl*.75)*uGl;
   float tw=texture(tN,vec3(p.xz/46.,uT*.11)).b; gl*=mix(1.,.35+1.5*smoothstep(.45,.8,tw),smoothstep(9000.,1500.,t));
   vec3 lightDown=skyL(vec3(0,1,0))*2.4+sunT(1.,uSun.y)*uE*max(uSun.y,0.)*.4;
