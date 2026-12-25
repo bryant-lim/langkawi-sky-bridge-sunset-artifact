@@ -8,6 +8,8 @@ precision highp float; precision highp sampler2D; precision highp sampler3D;
 const float RG=6360000., RT=6460000.;
 const vec3 B_R=vec3(5.802e-6,13.558e-6,33.1e-6);
 const vec3 B_O=vec3(.650e-6,1.881e-6,.085e-6);
+uniform float uDisc;                       // 0 when no sun or moon is up to be seen
+uniform float uDim;                        // direct sunlight left under cloud
 uniform float uHaze;                       // Mie multiplier
 void medium(float h,out vec3 sR,out float sM,out vec3 ext){
   float r=exp(-h/8000.), m=exp(-h/1200.), o=max(0.,1.-abs(h-25000.)/15000.);
@@ -21,13 +23,13 @@ uniform sampler2D tTrans, tSky; uniform vec3 uSun; uniform float uE;
 vec3 sunT(float h,float mu){ return texture(tTrans,tUV(h,mu)).rgb; }
 // Sunlight reaching a point: the local horizon drops away with height and tilts with distance.
 vec3 sunAt(vec3 p){
-  vec3 up=normalize(vec3(p.x,RG+p.y,p.z)); return sunT(max(p.y,0.),dot(up,uSun))*uE;
+  vec3 up=normalize(vec3(p.x,RG+p.y,p.z)); return sunT(max(p.y,0.),dot(up,uSun))*uE*uDim;
 }
 vec3 skyL(vec3 d){
   float el=asin(clamp(d.y,-1.,1.)); float v=.5+.5*sign(el)*sqrt(abs(el)/(PI*.5));
   vec2 a=normalize(d.xz+1e-6), s=normalize(uSun.xz+1e-6);
   float az=acos(clamp(dot(a,s),-1.,1.))/PI;
-  return texture(tSky,vec2(sqrt(az),v)).rgb*uE;
+  vec3 c=texture(tSky,vec2(sqrt(az),v)).rgb*uE; float ov=(1.-uDim)/.9; return ov>0.?mix(c,vec3(dot(c,vec3(.22,.42,.36)))*vec3(.98,1.,1.04)*1.12,ov*.9):c; // thick cloud turns the whole sky grey
 }
 vec3 haze(vec3 d){ return skyL(normalize(vec3(d.x,max(d.y,.004),d.z))); }
 vec3 airT(float t){ return exp(-(B_R*1.0+vec3(4.44e-6*uHaze))*t*.85); }
@@ -240,6 +242,20 @@ void main(){ vec3 v=normalize(vP-cameraPosition), n=normalize(vN); if(!gl_FrontF
   if(m<.5&&uWet>.02&&n.y>.5){ // water on the deck mirrors the rails, cables and pylon, then the sky
     vec3 wn=normalize(vec3((texture(tN,vec3(vP.xz/.7,uT*.05)).ab-.5)*mix(.09,.010,pud),1.).xzy); float c=clamp(dot(wn,-v),0.,1.),F=(.02+.98*pow(1.-c,5.))*mix(.80*uWet,1.,pud); vec3 rr=reflect(v,wn); vec4 q=texture(tRefl,gl_FragCoord.xy/uScr+wn.xz*vec2(.5,.9)*mix(.6,.25,pud)); vec3 sk=mirror(rr,mix(.35,.03,pud)); o.rgb=mix(o.rgb*(1.-.40*pud),sk*(1.-q.a)+q.rgb,clamp(F,0.,1.)); } }`;
 
+// Harbour, lighthouse and runway: plain painted surfaces, some of them lamps after dark
+GL.shoreV = GL.curve + `in vec4 aCol; out vec3 vP; out vec3 vN; out vec4 vC; void main(){ vP=position; vN=normal; vC=aCol; gl_Position=projectionMatrix*viewMatrix*vec4(bend(position),1.); }`;
+GL.shoreF = GL.lit + `in vec3 vP; in vec3 vN; in vec4 vC; out vec4 o; uniform float uNight,uNX; void main(){ vec3 v=normalize(vP-cameraPosition),n=normalize(vN); if(dot(n,v)>.2)n=-n; o=vec4(min(shadeLit(vP,n,v,vC.rgb,.75,.04,0.,1.,1.),vec3(6.))+vec3(1.,.80,.50)*vC.a*uNight*uNX*.10,1.); }`;
+
+// Cabins and birds. iPos: place and heading, iAct: bank, wing angle, pitch, size
+GL.moverV = `in vec3 aTop; in vec3 aBot; in vec2 aW; in vec4 iPos; in vec4 iAct; uniform float uSpan; out vec3 vP; out vec3 vN; out vec3 vA; out vec3 vB; out float vK;
+void main(){ vec3 p=position,n=normal; float w=abs(aW.x);
+  if(w>0.){ float e=sign(aW.x), x=w*uSpan, elbow=uSpan*.42, a=iAct.y, b=iAct.y*.55-.10-max(0.,-iAct.y)*.5, r=min(x,elbow), q=max(0.,x-elbow); // the hand lags behind the arm
+    float t=x>elbow?a+b:a; vec2 h=vec2(cos(a),sin(a))*r+vec2(cos(a+b),sin(a+b))*q; float y=p.y; p.x=e*(h.x-sin(t)*y); p.y=h.y+cos(t)*y; n=normalize(vec3(-e*sin(t),cos(t),n.z)); p.z+=max(0.,-iAct.y)*q*.25; }
+  p*=iAct.w; float cb=cos(iAct.x),sb=sin(iAct.x),cp=cos(iAct.z),sp=sin(iAct.z),cy=cos(iPos.w),sy=sin(iPos.w); mat3 B=mat3(cb,-sb,0.,sb,cb,0.,0.,0.,1.),Q=mat3(1.,0.,0.,0.,cp,sp,0.,-sp,cp),Y=mat3(cy,0.,sy,0.,1.,0.,-sy,0.,cy); mat3 M=Y*Q*B;
+  vP=iPos.xyz+M*p; vN=M*n; vA=aTop; vB=aBot; vK=aW.y+(w>0.?2.:0.); gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.); }`;
+GL.moverF = GL.lit + `in vec3 vP; in vec3 vN; in vec3 vA; in vec3 vB; in float vK; out vec4 o; uniform float uClip;
+void main(){ if(vP.y<uClip)discard; vec3 v=normalize(vP-cameraPosition),n=normalize(vN); vec3 alb=vA; float r=.62,s=.04,tr=0.; if(vK>1.5){ if(dot(n,v)>0.){ n=-n; alb=vB; } tr=.35; } else if(vK>.5){ alb=vA; r=.10; s=.07; } if(dot(n,v)>.2)n=-n; o=vec4(min(shadeLit(vP,n,v,alb,r,s,tr,1.,1.),vec3(5.)),1.); }`;
+
 // ---------- volumetric fog, half resolution, four depth slices ----------
 GL.fogFn = `
 uniform sampler2D tHb; uniform float uFogTop, uWind;
@@ -304,7 +320,7 @@ void main(){ vec4 q=uInv*vec4(vUv*2.-1.,1.,1.); vec3 d=normalize(q.xyz/q.w-uCam)
 
 // ---------- composite: sky, sun, clouds, sea, stars, air, fog ----------
 GL.comp = GL.atmo + GL.lookups + GL.curve + `
-uniform sampler2D tHz,tColor,tDepth,tBr,tBz,tCloud,f0,f1,f2,f3; uniform vec3 uS; uniform sampler3D tN; uniform mat4 uInv; uniform vec3 uCam; uniform float uT,uNear,uFar,uNight,uFov,uGl; uniform vec2 uPx; uniform vec4 uBoats[7];
+uniform sampler2D tHz,tColor,tDepth,tBr,tBz,tCloud,f0,f1,f2,f3; uniform vec3 uS; uniform sampler3D tN; uniform mat4 uInv; uniform vec3 uCam; uniform float uT,uNear,uFar,uNight,uNX,uFov,uGl; uniform vec2 uPx; uniform vec4 uBoats[7];
 in vec2 vUv; out vec4 o;
 float lin(float z){ return uNear*uFar/(uFar-z*(uFar-uNear)); }
 vec3 cloudCol(vec4 c,vec3 d){ if(c.r<.002)return vec3(0.); c.gba/=c.r; float t=c.a*1000.; vec3 p=vec3(0.,660.,0.)+d*t; float h=length(p+vec3(0,RG,0))-RG; vec3 u=normalize(p+vec3(0,RG,0));
@@ -317,14 +333,14 @@ vec4 cloudAt(vec3 d,float lod){ float el=asin(clamp(d.y,-1.,1.))+.012; if(el<=0.
 vec3 sunDisc(vec3 d){ // flattened by refraction as it nears the sea
   vec3 r=normalize(cross(vec3(0,1,0),uSun)), u=cross(uSun,r); float sq=mix(1.,.80,smoothstep(.05,-.012,uSun.y)); vec2 q=vec2(dot(d,r),dot(d,u)/sq); if(dot(d,uSun)<0.)return vec3(0.);
   float a=length(q)/.00465; float ed=max(fwidth(a),.02); float k=smoothstep(1.+ed,1.-ed,a); if(k<=0.)return vec3(0.); float mu=sqrt(max(0.,1.-min(a,1.)*min(a,1.)));
-  vec3 T=sunT(660.,max(d.y,-.0135)); return T*(.42+.58*mu)*k*uE*900.; }
+  vec3 T=sunT(660.,max(d.y,-.0135)); return T*(.42+.58*mu)*k*uE*900.*uDim*uDim*uDisc; }
 float star(vec3 d){ vec3 p=d*190.,i=floor(p),f=p-i-.5; vec3 h=fract(sin(vec3(dot(i,vec3(127.1,311.7,74.7)),dot(i,vec3(269.5,183.3,246.1)),dot(i,vec3(113.5,271.9,124.6))))*43758.5453); float r=length(f-(h-.5)*.7); return step(.986,h.x)*smoothstep(.16,.0,r)*(.3+h.y*h.y*2.5); }
-vec3 aur(vec3 d){ float a=acos(clamp(dot(d,uSun),-1.,1.))*57.2958; return sunT(660.,max(uSun.y,-.0135))*uE*(exp(-a/.55)*2.2+exp(-a/2.2)*.42+exp(-a/7.)*.06)*smoothstep(-.021,-.010,uSun.y); }
+vec3 aur(vec3 d){ float a=acos(clamp(dot(d,uSun),-1.,1.))*57.2958; return sunT(660.,max(uSun.y,-.0135))*uE*(exp(-a/.55)*2.2+exp(-a/2.2)*.42+exp(-a/7.)*.06)*smoothstep(-.021,-.010,uSun.y)*uDim*uDisc; }
 // faint stars between the bright ones, and the Milky Way with its dust lanes
 vec3 night(vec3 d){ vec3 p=d*430.,i=floor(p),f=p-i-.5; vec3 h=fract(sin(vec3(dot(i,vec3(127.1,311.7,74.7)),dot(i,vec3(269.5,183.3,246.1)),dot(i,vec3(113.5,271.9,124.6))))*43758.5453); float b=dot(d,vec3(.564,.228,-.795)), g=exp(-b*b/.034), n=texture(tN,d*1.3).a*.45+texture(tN,d*4.1).a*.33+texture(tN,d*11.).a*.22, lane=smoothstep(.42,.62,texture(tN,d*2.1+.3).a)*exp(-b*b/.006);
   float s=step(.985-.02*g,h.x)*smoothstep(.42,.0,length(f-(h-.5)*.3))*(.25+h.y*.8); vec3 tint=mix(vec3(1.,.82,.66),vec3(.72,.84,1.),h.z);
   return star(d)*2.6*mix(vec3(1.),tint,.7)+s*tint+g*g*(.006+.027*smoothstep(.40,.72,n))*(1.-.8*lane)*mix(vec3(.80,.86,1.),vec3(1.,.86,.72),g*n); }
-vec3 skyAll(vec3 d,bool full){ vec3 L=skyL(d); if(full){ L+=aur(d); L+=sunDisc(d); if(uNight>0.)L+=night(d)*uNight*uNight*.010*smoothstep(.0,.3,d.y); } vec4 c=cloudAt(d,0.); return L*(1.-c.r)+cloudCol(c,d)*c.r; }
+vec3 skyAll(vec3 d,bool full){ vec3 L=skyL(d); if(full){ L+=aur(d); L+=sunDisc(d); if(uNight>0.)L+=night(d)*uNight*uNight*uNX*.010*smoothstep(.0,.3,d.y); } vec4 c=cloudAt(d,0.); return L*(1.-c.r)+cloudCol(c,d)*c.r; }
 uniform sampler2D tHb,tHf; uniform float uSeaN;
 // Hills and islands mirrored in the water: walk the reflected ray over the elevation maps.
 float landH(vec2 p){ vec2 u=p/10240.+.5; if(all(greaterThan(u,vec2(.004)))&&all(lessThan(u,vec2(.996))))return textureLod(tHb,u,1.).r; u=p/124000.+.5; return all(greaterThan(u,vec2(0.)))&&all(lessThan(u,vec2(1.)))?textureLod(tHf,u,0.).r:0.; }
@@ -358,7 +374,7 @@ void main(){
   if(g.a<.999){ // sea or sky behind: solve ray against the curved sea
     float a=-dot(d.xz,d.xz)/R2, b=-d.y-2.*dot(uCam.xz,d.xz)/R2, c=-uCam.y-dot(uCam.xz,uCam.xz)/R2; // y_sea - y_ray = 0
     float qa=dot(d.xz,d.xz)/R2, qb=d.y+2.*dot(uCam.xz,d.xz)/R2, qc=uCam.y+dot(uCam.xz,uCam.xz)/R2, di=qb*qb-4.*qa*qc; float ts=-1.; if(qb<0.&&di>0.)ts=2.*qc/(-qb+sqrt(di));
-    if(ts>0.){ vec3 s=sea(d,ts); for(int i=0;i<7;i++){ vec3 bp=vec3(uBoats[i].x,-dot(uBoats[i].xy,uBoats[i].xy)/R2+6.,uBoats[i].y); vec3 e=normalize(bp-uCam); float r=acos(clamp(dot(e,d),-1.,1.))/max(uFov*.0011,1e-5); s+=mix(vec3(1.,.82,.5),vec3(.35,1.,.62),uBoats[i].w)*exp(-r*r)*uBoats[i].z*uNight*.12; }
+    if(ts>0.){ vec3 s=sea(d,ts); for(int i=0;i<7;i++){ vec3 bp=vec3(uBoats[i].x,-dot(uBoats[i].xy,uBoats[i].xy)/R2+6.,uBoats[i].y); vec3 e=normalize(bp-uCam); float r=acos(clamp(dot(e,d),-1.,1.))/max(uFov*.0011,1e-5); s+=mix(vec3(1.,.82,.5),vec3(.35,1.,.62),uBoats[i].w)*exp(-r*r)*uBoats[i].z*uNight*uNX*.12; }
       vec3 T=airT(ts); back=s*T+haze(d)*(1.-T)+aur(d)*(1.-T.g)*.8*uGl; }
     else back=skyAll(d,true); }
   vec3 col=g.rgb; if(g.a>.001){ vec3 T=airT(min(tg,1e5)); col=g.rgb*T+haze(d)*(1.-T)*g.a; }
@@ -393,11 +409,13 @@ void main(){
   // each sample counts by its distance from this full-size pixel, so detail finer than the drawn grid builds up
   float up=clamp(float(textureSize(tH,0).x)/sz.x,1.,2.3), W=min(texture(tH,u).a,mix(12.,4.,clamp(mv*.25,0.,1.))), young=clamp(1.-W*.5,0.,1.), k=mix(exp(-dot(dl,dl)*2.*up*up),1.,young); vec3 cur=mix(near,blur,young);
   o=vec4(dec(mix(c0,cur,k/(W+k))),W+k); }`;
-GL.final = `precision highp float; in vec2 vUv; out vec4 o; uniform sampler2D tA,tB; uniform float uExp,uFrame,uNight;
+GL.final = `precision highp float; in vec2 vUv; out vec4 o; uniform sampler2D tA,tB; uniform float uExp,uFrame,uNight,uRain,uT;
 vec3 agx(vec3 v){ const mat3 M=mat3(.842479062253094,.0423282422610123,.0423756549057051,.0784335999999992,.878468636469772,.0784336,.0792237451477643,.0791661274605434,.879142973793104);
   v=M*v; v=clamp(log2(max(v,1e-10)),-12.47393,4.026069); v=(v+12.47393)/16.5; vec3 x2=v*v,x4=x2*x2; return 15.5*x4*x2-40.14*x4*v+31.96*x4-6.868*x2*v+.4298*x2+.1191*v-.00232; }
 vec3 agxI(vec3 v){ const mat3 M=mat3(1.19687900512017,-.0528968517574562,-.0529716355144438,-.0980208811401368,1.15190312990417,-.0980434501171241,-.0990297440797205,-.0989611768448433,1.15107367264116); return M*v; }
 void main(){ vec2 px=1./vec2(textureSize(tA,0)); vec3 c0=texture(tA,vUv).rgb,n0=texture(tA,vUv+vec2(px.x,0.)).rgb,n1=texture(tA,vUv-vec2(px.x,0.)).rgb,n2=texture(tA,vUv+vec2(0.,px.y)).rgb,n3=texture(tA,vUv-vec2(0.,px.y)).rgb;
   vec3 lo=min(c0,min(min(n0,n1),min(n2,n3))),hi=max(c0,max(max(n0,n1),max(n2,n3))); c0=clamp(c0+(c0-(n0+n1+n2+n3)*.25)*.35,lo,hi); vec3 c=mix(c0,texture(tB,vUv).rgb,.085)*uExp*mix(vec3(1.),vec3(.60,1.0,1.30),smoothstep(0.,.75,uNight)); vec2 q=vUv-.5; c*=1.-.42*dot(q,q)*1.4;
+  if(uRain>0.){ float asp=px.y/px.x,s=0.; for(int k=0;k<3;k++){ float f=float(k),n=mix(26.,74.,f*.5); vec2 g=vec2(vUv.x*asp+vUv.y*.07,vUv.y); float id=floor(g.x*n),h=fract(sin(id*91.7+f*47.3)*43758.5); float y=g.y*mix(1.5,3.2,f*.5)+uT*mix(1.9,1.3,f*.5)*(.85+.3*h)+h*17.; float h2=fract(sin((id+floor(y)*57.)*12.99+f*7.)*24634.6);
+      float x=abs(fract(g.x*n)-.5-(h2-.5)*.6),v=fract(y); s+=step(h2,.25+.55*uRain)*smoothstep(.09+.04*f,.0,x)*smoothstep(.0,.08,v)*smoothstep(.42,.10,v)*mix(1.,.45,f*.5); } c=mix(c,c*.90+vec3(dot(c,vec3(.33)))*.06,uRain); c+=s*uRain*(.03+.22*dot(c,vec3(.33))); }
   c=agx(c); float l=dot(c,vec3(.2126,.7152,.0722)); c=pow(max(c,0.),vec3(1.13)); c=l+(c-l)*1.34; c=agxI(c); c=clamp(c,0.,1.);
   float n=fract(sin(dot(gl_FragCoord.xy+mod(uFrame,97.)*1.7,vec2(12.9898,78.233)))*43758.5453); o=vec4(c+(n-.5)/255.,1.); }`;

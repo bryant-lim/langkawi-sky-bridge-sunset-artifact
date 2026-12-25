@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Langkawi Sky Bridge sunset</title>
-<meta name="claude:search" content="Real-time 3D sunset and sunrise seen from the Langkawi Sky Bridge in Malaysia, with drifting fog over the Machinchang mountains. Stand at either end, mid-span or in the air, drag to look, walk the deck, scrub the evening or the morning between golden hour and blue hour, pick a date thicken or thin the fog, and listen to a calm generative score. An atmospheric virtual viewpoint built on real terrain and real sun positions.">
+<meta name="claude:search" content="Real-time 3D sunset and sunrise seen from the Langkawi Sky Bridge in Malaysia, with drifting fog over the Machinchang mountains. It follows the real time and weather in Langkawi, or replays the day's sunset or sunrise. Stand at either end, mid-span or in the air, drag to look, walk the deck, scrub the evening or the morning between golden hour and blue hour, pick a date, thicken or thin the fog, and listen to a calm generative score. An atmospheric virtual viewpoint built on real terrain and real sun positions.">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Albert+Sans:wght@300;400;500;600&display=swap">
 <link rel="stylesheet" href="style.css">
@@ -13,11 +13,11 @@
 <canvas id="view" aria-label="Live 3D view of the sunset from the Langkawi Sky Bridge. Drag to look around."></canvas>
 <div id="names" hidden></div>
 <header class="ui">
-  <div><h1 data-t="title">Langkawi Sky Bridge</h1><p id="dateline"></p></div>
+  <div><h1 data-t="title">Langkawi Sky Bridge</h1><p id="dateline"></p><p id="sunline"></p><p id="wx" hidden></p></div>
   <button id="more" aria-expanded="false" aria-controls="menu" data-ta="more" aria-label="Menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
   <nav id="menu" data-ta="opts" aria-label="View options">
     <div class="spots lang" role="group" data-ta="langs" aria-label="Language"><button data-lang="en" lang="en" aria-label="English">EN</button><button data-lang="ms" lang="ms" aria-label="Bahasa Melayu">BM</button><button data-lang="zh" lang="zh-Hans">中文</button></div>
-    <button id="music" aria-pressed="false" data-t="music">Music</button><button id="sound" aria-pressed="false" data-t="nature">Nature sounds</button><button id="label" aria-pressed="false" data-t="names">Place names</button><button id="pic" aria-expanded="false" aria-controls="quality" data-t="quality">Quality</button><button id="photo" hidden data-t="photo">Save photo</button><button id="full" data-t="full">Full screen</button><button id="hide" data-t="hide">Hide</button><button id="info" aria-expanded="false" aria-controls="about" data-t="about">About</button>
+    <button id="music" aria-pressed="false" data-t="music">Music</button><button id="sound" aria-pressed="false" data-t="nature">Nature sounds</button><button id="sights" aria-expanded="false" aria-controls="sightp" data-t="sights">Sights</button><button id="label" aria-pressed="false" data-t="names">Place names</button><button id="pic" aria-expanded="false" aria-controls="quality" data-t="quality">Quality</button><button id="photo" hidden data-t="photo">Save photo</button><button id="full" data-t="full">Full screen</button><button id="hide" data-t="hide">Hide</button><button id="info" aria-expanded="false" aria-controls="about" data-t="about">About</button>
   </nav>
 </header>
 <aside id="about" hidden data-ta="aboutView" aria-label="About this view">
@@ -36,7 +36,13 @@
   <p data-t="pPic"></p>
   <h2 data-t="hMove"></h2>
   <p data-t="pMove"></p>
+  <h2 data-t="hSee"></h2>
+  <p data-t="pSee1"></p>
+  <p data-t="pSee2"></p>
+  <h2 data-t="hWx"></h2>
+  <p data-t="pWx"></p>
   <p class="src" data-t="src"></p>
+  <p class="src"><a href="https://open-meteo.com/" target="_blank" rel="noopener" data-t="srcWx"></a></p>
 </aside>
 <aside id="quality" hidden data-ta="hPic" aria-label="Picture quality">
   <div class="qh"><h2 data-t="hPic">Picture quality</h2><button id="qclose" data-t="done">Done</button></div>
@@ -45,6 +51,11 @@
   <div class="qr"><span data-t="detail">Detail</span><div class="spots" role="group" data-ta="detailIn" aria-label="Detail in fog, clouds, water and leaves"><button data-d="0" data-t="low">Low</button><button data-d="1" data-t="medium">Medium</button><button data-d="2" data-t="high">High</button></div></div>
   <p id="qnote"></p><p id="fps" data-t="measuring">Measuring speed…</p>
 </aside>
+<aside id="sightp" hidden data-ta="hSights" aria-label="What you can see from here">
+  <div class="qh"><h2 data-t="hSights">What you can see from here</h2><button id="sclose" data-t="close">Close</button></div>
+  <div id="sightlist"></div>
+</aside>
+<p id="note" role="status" hidden></p>
 <footer class="ui">
   <div class="now"><output id="clock"></output><span id="phase"></span></div>
   <div class="when">
@@ -52,7 +63,7 @@
     <div class="track"><i id="mark"><b id="markt">Sunset</b></i><input id="time" type="range" min="-75" max="50" step="0.05" aria-label="Time of evening"></div>
   </div>
   <div class="row">
-    <div class="spots mode" role="group" data-ta="either" aria-label="Sunset or sunrise"><button id="m-set" aria-pressed="true" data-t="sunset">Sunset</button><button id="m-rise" aria-pressed="false" data-t="sunrise">Sunrise</button></div>
+    <div class="spots mode" role="group" data-ta="either" aria-label="Time: now, sunset or sunrise"><button id="m-now" aria-pressed="true" data-t="now">Now</button><button id="m-set" aria-pressed="false" data-t="sunset">Sunset</button><button id="m-rise" aria-pressed="false" data-t="sunrise">Sunrise</button></div>
     <div class="spots place" role="group" data-ta="stand" aria-label="Where you stand"><button data-spot="south" data-ta="south"><span class="lg" data-t="south"></span><span class="sm" data-t="southS"></span></button><button data-spot="mid" data-ta="mid"><span class="lg" data-t="mid"></span><span class="sm" data-t="midS"></span></button><button data-spot="north" data-ta="north"><span class="lg" data-t="north"></span><span class="sm" data-t="northS"></span></button><button data-spot="air" data-ta="air"><span class="lg" data-t="air"></span><span class="sm" data-t="airS"></span></button></div>
     <div class="spots walk" role="group" data-ta="walkDeck" aria-label="Walk along the deck"><button id="wb" data-ta="backL" aria-label="Walk backward"><span class="lg" data-t="back">Back</span><svg class="sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"/></svg></button><button id="wf" data-ta="walkL" aria-label="Walk forward"><span class="lg" data-t="walk">Walk</span><svg class="sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button></div>
     <label class="fogl"><span data-t="fog">Fog</span><input id="fog" type="range" min="0" max="1" step="0.01"></label>
