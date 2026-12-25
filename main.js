@@ -7,7 +7,9 @@
   const DIP = -.766; // the sea horizon sits this many degrees below level, seen from the deck
 
   // ---- state ----
-  const now = new Date(Date.now() + 288e5), st = { y: now.getUTCFullYear(), m: now.getUTCMonth() + 1, d: now.getUTCDate(), off: calm ? -7 : -13, play: !calm, fog: .5, spot: 'north', yaw: 0, pitch: 0, fov: 52, s: 0, o: -.3, rise: location.hash === '#sunrise', ui: true, names: false, walk: 0 };
+  // the clock on the wall in Langkawi: Malaysia keeps UTC+8 all year. The view faces east until the sun crosses over, then west
+  const local = () => { const n = new Date(Date.now() + 288e5), min = n.getUTCHours() * 60 + n.getUTCMinutes() + n.getUTCSeconds() / 60; return { y: n.getUTCFullYear(), m: n.getUTCMonth() + 1, d: n.getUTCDate(), min, rise: min < 800 }; };
+  const now = local(), live = !/^#sun(rise|set)$/.test(location.hash), st = { y: now.y, m: now.m, d: now.d, live, off: calm ? -7 : -13, play: live || !calm, fog: .5, spot: 'north', yaw: 0, pitch: 0, fov: 52, s: 0, o: -.3, rise: live ? now.rise : location.hash === '#sunrise', ui: true, names: false, walk: 0 };
   // `sunset` is the moment the sun meets the skyline: setting in the evening, rising in the morning
   let sunset = 0, seaSet = 0, RANGE = [-75, 50], START = -13;
   // apparent height of the western horizon at a bearing: open sea, or an island standing in the way
@@ -24,6 +26,9 @@
   const fmt = m => { m = Math.round(m); const h = Math.floor(m / 60); return `${(h + 11) % 12 + 1}:${String(m % 60).padStart(2, '0')}`; };
   const dirOf = (az, el) => new THREE.Vector3(Math.sin(az * rad) * Math.cos(el * rad), Math.sin(el * rad), -Math.cos(az * rad) * Math.cos(el * rad));
   const sunNow = () => Sun.at(st.y, st.m, st.d, sunset + st.off);
+
+  // after the last twilight the moon takes over as the light, from where it really is; with no moon up, a faint light from overhead
+  const lightNow = () => { const s = sunNow(); if (s.geo > -14) return s; const m = Sun.moon(st.y, st.m, st.d, sunset + st.off), up = m.el > 12, k = ss(-14, -17, s.geo); return up ? { el: m.el, az: m.az, night: k * (.045 + .075 * m.lit), stars: 1 - .65 * m.lit, disc: 1 } : { el: 65, az: azSet() + 180, night: k * .045, stars: 1, disc: 0 }; };
 
   // ---- view points ----
   const cam = new THREE.PerspectiveCamera(52, 1, .18, 130000); cam.rotation.order = 'YXZ';
@@ -65,14 +70,16 @@
     // full-screen passes
     const fsScene = new THREE.Scene(), fsCam = new THREE.Camera(), tri = new THREE.BufferGeometry(); tri.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
     const quad = new THREE.Mesh(tri); quad.frustumCulled = false; fsScene.add(quad);
-    const U = { uSun: { value: new THREE.Vector3() }, uE: { value: 20 }, uT: { value: 0 }, uHaze: { value: 2.2 }, uFogAmt: { value: .6 }, uFogTop: { value: 560 }, uWind: { value: 3.2 }, uCover: { value: .5 }, uCam: { value: eye }, uInv: { value: new THREE.Matrix4() }, uSMat: { value: new THREE.Matrix4() }, uNear: { value: cam.near }, uFar: { value: cam.far }, uFrame: { value: 0 }, uNight: { value: 0 }, uGl: { value: 1 }, uFov: { value: 1 }, uPix: { value: .001 }, uS: { value: new THREE.Vector3(26, 71, 170) }, uRes: { value: new THREE.Vector2(2, 2) },
+    const U = { uSun: { value: new THREE.Vector3() }, uE: { value: 20 }, uT: { value: 0 }, uHaze: { value: 2.2 }, uFogAmt: { value: .6 }, uFogTop: { value: 560 }, uWind: { value: 3.2 }, uCover: { value: .5 }, uCam: { value: eye }, uInv: { value: new THREE.Matrix4() }, uSMat: { value: new THREE.Matrix4() }, uNear: { value: cam.near }, uFar: { value: cam.far }, uFrame: { value: 0 }, uNight: { value: 0 }, uNX: { value: 1 }, uDim: { value: 1 }, uDisc: { value: 1 }, uRain: { value: 0 }, uGl: { value: 1 }, uFov: { value: 1 }, uPix: { value: .001 }, uS: { value: new THREE.Vector3(26, 71, 170) }, uRes: { value: new THREE.Vector2(2, 2) },
       tTrans: { value: null }, tSky: { value: null }, tMulti: { value: null }, tN: { value: null }, tH: { value: null }, tHb: { value: null }, tShade: { value: null }, tSM: { value: null }, tCloud: { value: null }, tLeaf: { value: null }, tHf: { value: null }, uSeaN: { value: 18 }, tRefl: { value: null }, uScr: { value: new THREE.Vector2(1, 1) }, uClip: { value: -1e4 }, uWet: { value: .5 } };
     const mat = (fs, extra = {}, o = {}) => new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: GL.fsq, fragmentShader: fs, uniforms: { ...U, ...extra }, depthTest: false, depthWrite: false, ...o });
     const pass = (m, target) => { quad.material = m; R.setRenderTarget(target); R.render(fsScene, fsCam); };
 
     await step('s1');
     const rTrans = rt(256, 64), rMulti = rt(32, 32), rSky = rt(224, 192), mTrans = mat(GL.transmittance), mMulti = mat(GL.multi), mSky = mat(GL.skyview, { uSunEl: { value: 0 } });
-    const air = () => { U.uHaze.value = st.rise ? 1.6 : 2.2; pass(mTrans, rTrans); pass(mMulti, rMulti); }; U.tTrans.value = rTrans.texture; U.tMulti.value = rMulti.texture; U.tSky.value = rSky.texture; air();
+    // what the sky is doing: a calm default, or the weather over the bridge right now
+    const FAIR = { cover: .5, over: 0, rain: 0, haze: 1, wind: 3.2 }; let sky = FAIR;
+    const air = () => { U.uHaze.value = (st.rise ? 1.6 : 2.2) * sky.haze; pass(mTrans, rTrans); pass(mMulti, rMulti); }; U.tTrans.value = rTrans.texture; U.tMulti.value = rMulti.texture; U.tSky.value = rSky.texture; air();
     const NN = 96, r3 = new THREE.WebGL3DRenderTarget(NN, NN, NN); Object.assign(r3.texture, { format: RGBA, type: THREE.UnsignedByteType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, wrapR: THREE.RepeatWrapping, generateMipmaps: false }); r3.depthBuffer = false;
     const mNoise = mat(GL.noise3d, { uZ: { value: 0 } }); quad.material = mNoise; for (let i = 0; i < NN; i++) { mNoise.uniforms.uZ.value = (i + .5) / NN; R.setRenderTarget(r3, i); R.render(fsScene, fsCam); } U.tN.value = r3.texture;
 
@@ -100,7 +107,7 @@
     const bg = World.bridge(), bm = new THREE.Mesh(bg, new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: GL.bridgeV, fragmentShader: GL.bridgeF, uniforms: U, side: THREE.DoubleSide })); bm.frustumCulled = false; const bScene = new THREE.Scene(); bScene.matrixAutoUpdate = false; bScene.add(bm);
     // the wet deck is a mirror: the bridge is drawn a second time from below the deck plane
     const mCam = new THREE.PerspectiveCamera(), flipY = new THREE.Matrix4(), dry = new THREE.DataTexture(new Uint8Array(4), 1, 1); dry.needsUpdate = true; mCam.matrixAutoUpdate = mCam.matrixWorldAutoUpdate = false; U.tRefl.value = dry; let rMir = null;
-    function mirrorPass() { U.tRefl.value = dry; U.uWet.value = clamp(.25 + st.fog * .75, 0, 1); let D = 1e9, py = DECK; for (let s = 0; s <= path.L; s += 2) { const p = path.at(s), d = Math.hypot(p.x - eye.x, p.z - eye.z); if (d < D) { D = d; py = p.y; } }
+    function mirrorPass() { U.tRefl.value = dry; U.uWet.value = Math.max(clamp(.25 + st.fog * .75, 0, 1), Math.min(1, sky.rain * 4)); let D = 1e9, py = DECK; for (let s = 0; s <= path.L; s += 2) { const p = path.at(s), d = Math.hypot(p.x - eye.x, p.z - eye.z); if (d < D) { D = d; py = p.y; } }
       if (!Q.dt || D > 60 || eye.y < py + .3 || eye.y > py + 30) return; flipY.set(1, 0, 0, 0, 0, -1, 0, 2 * py, 0, 0, 1, 0, 0, 0, 0, 1); mCam.projectionMatrix.copy(cam.projectionMatrix); mCam.projectionMatrixInverse.copy(cam.projectionMatrixInverse); mCam.matrixWorld.multiplyMatrices(flipY, cam.matrixWorld); mCam.matrixWorldInverse.multiplyMatrices(cam.matrixWorldInverse, flipY);
       U.uClip.value = py + .03; R.setRenderTarget(rMir); R.setClearColor(0x000000, 0); R.clear(); R.render(bScene, mCam); U.uClip.value = -1e4; U.tRefl.value = rMir.texture; }
     const smN = small ? 1024 : 2048, rSM = rt(smN, smN, { depthBuffer: true, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, type: THREE.UnsignedByteType }); rSM.depthTexture = new THREE.DepthTexture(smN, smN, THREE.UnsignedIntType); U.tSM.value = rSM.depthTexture;
@@ -136,11 +143,13 @@
     const NS = small ? 128 : 96, clouds = n => { const w = rCloud.width, k = Math.ceil(w / NS); for (let i = 0; i < n; i++) { rCloud.scissorTest = true; rCloud.scissor.set(strip * k, 0, k, rCloud.height); pass(mCloud, rCloud); strip = (strip + 1) % NS; } };
 
     function light() {
-      const s = sunNow(), d = dirOf(s.az, s.el); U.uSun.value.copy(d); const key = s.el.toFixed(3) + s.az.toFixed(2);
+      const s = lightNow(), d = dirOf(s.az, s.el); U.uSun.value.copy(d); const key = s.el.toFixed(3) + s.az.toFixed(2);
       if (key !== skyKey) { skyKey = key; mSky.uniforms.uSunEl.value = s.el * rad; pass(mSky, rSky); pass(mShade, rShade); }
       const k2 = Math.round(s.az * 2) + '|' + Math.round(s.el * 4); if (k2 !== smKey) { smKey = k2; const dd = dirOf(s.az, Math.max(s.el, -1)); smCam.position.set(8 + dd.x * 200, 650 + dd.y * 200, dd.z * 200); smCam.lookAt(8, 650, 0); smCam.updateMatrixWorld(); smCam.updateProjectionMatrix(); U.uSMat.value.multiplyMatrices(smCam.projectionMatrix, smCam.matrixWorldInverse); R.setRenderTarget(rSM); R.setClearColor(0xffffff, 1); R.clear(); R.render(smScene, smCam); }
-      const e = s.el, stops = [[-14, 330], [-10, 190], [-7, 72], [-5, 20], [-3, 5.6], [-1.2, 1.5], [0, .76], [3, .40], [8, .27], [20, .20]]; let i = 0; while (i < stops.length - 2 && e > stops[i + 1][0]) i++; const [a, A] = stops[i], [b, B] = stops[i + 1]; mFinal.uniforms.uExp.value = Math.exp(mix(Math.log(A), Math.log(B), clamp((e - a) / (b - a), 0, 1))) * EXPO; U.uNight.value = ss(-1.5, -10, e); const sk = skyline(s.az); U.uGl.value = ss(sk - .27, sk + .27, e); return s;
+      const e = s.el, stops = [[-14, 330], [-10, 190], [-7, 72], [-5, 20], [-3, 5.6], [-1.2, 1.5], [0, .76], [3, .40], [8, .27], [20, .20]]; let i = 0; while (i < stops.length - 2 && e > stops[i + 1][0]) i++; const [a, A] = stops[i], [b, B] = stops[i + 1]; mFinal.uniforms.uExp.value = Math.exp(mix(Math.log(A), Math.log(B), clamp((e - a) / (b - a), 0, 1))) * EXPO * (1 + .7 * sky.over); U.uNight.value = ss(-1.5, -10, e); U.uDisc.value = s.disc ?? 1; U.uNX.value = 1; U.uDim.value = 1 - .9 * sky.over;
+      if (s.night != null) { const x = mFinal.uniforms.uExp.value *= s.night; U.uNight.value = 1; U.uNX.value = 260 / Math.max(x, .001) * s.stars * ss(0, .04, s.night); } const sk = skyline(s.az); U.uGl.value = ss(sk - .27, sk + .27, e); return s;
     }
+    const newClouds = () => { const a = mCloud.blendAlpha; mCloud.blendAlpha = 1; clouds(NS); mCloud.blendAlpha = a; }; // redraw the whole cloud map at once
     let EXPO = 1.0;
     // only send trees the camera can see, with a margin so small movements need no new pass
     function cull() {
@@ -171,21 +180,37 @@
 
     // ---- readout ----
     let last = ''; function read() {
-      const s = sunNow(), o = st.off, m = sunset + o, key = fmt(m) + st.play; if (key !== last) { last = key; $('clock').textContent = fmt(m); $('time').setAttribute('aria-valuetext', Lang.time(fmt(m), st.rise));
-        const k = Math.round(Math.abs(o)); $('phase').textContent = say(st.rise ? (k < 1 ? 'sunUp' : o > 0 ? 'pastRise' : s.geo < -6 ? 'blueRise' : 'firstLight') : o <= 0 ? (k < 1 ? 'sunLast' : 'toSet') : s.geo > -6 ? 'afterglow' : 'blueSet', { k }); }
+      const s = sunNow(), o = st.off, m = sunset + o, key = fmt(m) + st.play; if (key !== last) { last = key; $('clock').textContent = fmt(m); $('time').setAttribute('aria-valuetext', Lang.time(m)); $('time').classList.toggle('away', o < RANGE[0] || o > RANGE[1]);
+        const k = Math.round(Math.abs(o)), q = Math.abs(Math.round(m) - Math.round(seaSet)), t = say(q < 60 ? 'durM' : q % 60 ? 'dur' : 'durH', { h: q / 60 | 0, m: q % 60 }), far = st.rise ? (s.geo < -14 ? 'nightRise' : o > 75 ? 'dayRise' : '') : o < -75 ? 'daySet' : s.geo < -14 ? 'nightSet' : ''; $('phase').textContent = far ? say(far, { t }) : say(st.rise ? (k < 1 ? 'sunUp' : o > 0 ? 'pastRise' : s.geo < -6 ? 'blueRise' : 'firstLight') : o <= 0 ? (k < 1 ? 'sunLast' : 'toSet') : s.geo > -6 ? 'afterglow' : 'blueSet', { k }); }
       if (document.activeElement !== $('time') || st.play) $('time').value = o;
     }
     function modeText() {
-      const r = st.rise; $('m-set').setAttribute('aria-pressed', !r); $('m-rise').setAttribute('aria-pressed', r); $('markt').textContent = say(r ? 'sunrise' : 'sunset'); $('time').min = RANGE[0]; $('time').max = RANGE[1]; $('time').setAttribute('aria-label', say(r ? 'timeRise' : 'timeSet'));
+      const r = st.rise; $('m-now').setAttribute('aria-pressed', st.live); $('m-set').setAttribute('aria-pressed', !r && !st.live); $('m-rise').setAttribute('aria-pressed', r && !st.live); $('markt').textContent = say(r ? 'sunrise' : 'sunset'); $('time').min = RANGE[0]; $('time').max = RANGE[1]; $('time').setAttribute('aria-label', say(r ? 'timeRise' : 'timeSet'));
       $('h-when').textContent = say(r ? 'morning' : 'evening'); $('t-set').textContent = say(r ? (firstSpot() === 'north' ? 'firstN' : 'firstS') : 'lastSun'); $('t-az').textContent = say(r ? 'azRise' : 'azSet'); cv.setAttribute('aria-label', say(r ? 'viewRise' : 'viewSet'));
     }
-    function dateText() { modeText(); const dt = new Date(Date.UTC(st.y, st.m - 1, st.d)); $('date').value = `${st.y}-${String(st.m).padStart(2, '0')}-${String(st.d).padStart(2, '0')}`; const az = azSet(); $('dateline').textContent = dt.toLocaleDateString(Lang.tag, { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
-      $('f-set').textContent = Lang.time(fmt(sunset), st.rise); $('f-sea').textContent = say('seaLevel', { t: Lang.time(fmt(seaSet), st.rise) }); $('f-az').textContent = `${Math.round(az)}°`; $('f-where').textContent = say(st.rise ? (az < 86 ? 'riseN' : az < 104 ? 'riseE' : 'riseS') : behind ? 'setAdang' : az > 280 ? 'setN' : az > 260 ? 'setW' : 'setS'); ribbon(); last = ''; }
+    function dateText() { modeText(); const dt = new Date(Date.UTC(st.y, st.m - 1, st.d)); $('date').value = `${st.y}-${String(st.m).padStart(2, '0')}-${String(st.d).padStart(2, '0')}`; const az = azSet(); $('dateline').textContent = dt.toLocaleDateString(Lang.tag, { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }); $('sunline').textContent = say('sunline', { a: Lang.time(Sun.rise(st.y, st.m, st.d, 0)), b: Lang.time(Sun.set(st.y, st.m, st.d, 0)) });
+      $('f-set').textContent = Lang.time(sunset); $('f-sea').textContent = say('seaLevel', { t: Lang.time(seaSet) }); $('f-az').textContent = `${Math.round(az)}°`; $('f-where').textContent = say(st.rise ? (az < 86 ? 'riseN' : az < 104 ? 'riseE' : 'riseS') : behind ? 'setAdang' : az > 280 ? 'setN' : az > 260 ? 'setW' : 'setS'); ribbon(); last = ''; }
+
+    // ---- live weather over the bridge, from Open-Meteo; without it the page keeps its own calm sky ----
+    const WX = 'https://api.open-meteo.com/v1/forecast?latitude=6.3866&longitude=99.662&elevation=660&current=temperature_2m,relative_humidity_2m,rain,weather_code,cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,visibility,wind_speed_10m&timezone=Asia%2FKuala_Lumpur';
+    let wx = null, wxAt = 0, ownFog = false;
+    const KIND = c => c >= 95 ? 'wThunder' : c >= 80 ? (c > 81 ? 'wHeavy' : 'wShowers') : c >= 61 ? (c === 65 || c === 67 ? 'wHeavy' : c === 61 || c === 66 ? 'wLight' : 'wRain') : c >= 51 ? 'wDrizzle' : c >= 45 ? 'wFog' : ['wClear', 'wMostly', 'wPartly', 'wOvercast'][clamp(c, 0, 3)], FALL = { wDrizzle: .25, wLight: .4, wShowers: .6, wRain: .7, wHeavy: 1, wThunder: 1 };
+    function readWx(j) {
+      const c = j?.current, n = k => { const v = c?.[k]; return typeof v === 'number' && isFinite(v) ? v : null; }, code = n('weather_code'), t = n('temperature_2m'), all = n('cloud_cover'); if (code == null || t == null || all == null) return null;
+      const p = k => clamp((n(k) ?? all) / 100, 0, 1), low = p('cloud_cover_low'), mid = p('cloud_cover_mid'), high = p('cloud_cover_high'), kind = KIND(code), rain = FALL[kind] || 0, vis = (n('visibility') ?? 24000) / 1000, rh = n('relative_humidity_2m') ?? 85, kmh = n('wind_speed_10m') ?? 8;
+      const c0 = Math.max(low, mid, high * .55), over = Math.max(ss(.6, 1, Math.max(low, mid * .9, high * .35)), rain ? .6 + .4 * rain : 0, kind === 'wFog' ? .7 : 0);
+      return { kind, t, kmh, cover: c0 < .4 ? mix(-.7, .5, c0 / .4) : mix(.5, 1.9, (c0 - .4) / .6), over, rain, haze: clamp(24 / Math.max(vis, .5), .8, 4), wind: clamp(kmh / 3.6 * .8, 1, 9), fog: clamp(.2 + .34 * low + .22 * ss(82, 99, rh) + .5 * ss(10, 1.5, vis) + (kind === 'wFog' ? .3 : 0), .1, 1) };
+    }
+    function setSky(on) { const was = sky; st.wx = on && !!wx; sky = st.wx ? wx : FAIR; U.uCover.value = sky.cover; U.uRain.value = calm ? 0 : sky.rain; if (was.haze !== sky.haze) { air(); skyKey = ''; } if (!ownFog) { st.fog = st.wx ? wx.fog : .5; $('fog').value = st.fog; } wxText(); fresh = Math.max(fresh, 1); }
+    const breeze = () => { U.uWind.value = sky.wind; }; // changing this moves the whole fog bank, so only while the view is hidden
+    function wxText() { $('wx').hidden = !st.wx; if (st.wx) $('wx').textContent = say('wxLine', { t: Math.round(wx.t), k: say(wx.kind), w: Math.round(wx.kmh) }); }
+    async function askWx() { wxAt = performance.now(); const stop = new AbortController(), id = setTimeout(() => stop.abort(), 6000); try { const r = await fetch(WX, { signal: stop.signal, referrerPolicy: 'no-referrer' }), w = r.ok && readWx(await r.json()); if (w) { wx = w; return true; } } catch (e) { } finally { clearTimeout(id); } return false; }
+    const firstWx = st.live ? askWx() : null;
 
     // ---- sound: wind through the stays, insects in the canopy ----
     let ac = null; const audio = () => ac ||= new (self.AudioContext || self.webkitAudioContext)();
     let mus = null; function music(on, keep = true) {
-      const C = audio(); C.resume(); if (on && !mus) { const g = C.createGain(); g.gain.value = .55; g.connect(C.destination); mus = Music.make(C, g); } if (mus) { mus.on = on; on ? mus.play(st.rise ? 'sunrise' : 'sunset') : mus.stop(); }
+      const C = audio(); C.resume(); if (on && !mus) { const g = C.createGain(); g.gain.value = .34; g.connect(C.destination); mus = Music.make(C, g); } if (mus) { mus.on = on; on ? mus.play(st.rise ? 'sunrise' : 'sunset') : mus.stop(); }
       $('music').setAttribute('aria-pressed', on); if (keep) try { localStorage.setItem('skybridge-music', on ? 'on' : 'off'); } catch (e) { }
     }
     document.addEventListener('visibilitychange', () => { if (ac) document.hidden ? ac.suspend() : ac.resume(); });
@@ -193,7 +218,7 @@
       if (on && !snd) { const C = audio(), out = C.createGain(); out.gain.value = 0; out.connect(C.destination); const len = C.sampleRate * 6, b = C.createBuffer(2, len, C.sampleRate); for (let c = 0; c < 2; c++) { const d = b.getChannelData(c); let p = 0; for (let i = 0; i < len; i++) { p = .985 * p + .015 * (Math.random() * 2 - 1); d[i] = p * 6; } for (let i = 0; i < 4000; i++) d[len - 4000 + i] = mix(d[len - 4000 + i], d[i], i / 4000); }
         const w = C.createBufferSource(); w.buffer = b; w.loop = true; const lp = C.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 520; const wg = C.createGain(); wg.gain.value = .5; w.connect(lp).connect(wg).connect(out); w.start(); const lf = (f, a, to) => { const o = C.createOscillator(), g = C.createGain(); o.frequency.value = f; g.gain.value = a; o.connect(g).connect(to); o.start(); }; lf(.07, .22, wg.gain); lf(.113, 180, lp.frequency);
         for (const [f, a] of [[196, .010], [294, .006], [441, .003]]) { const bp = C.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = f; bp.Q.value = 60; const g = C.createGain(); g.gain.value = a * 90; w.connect(bp).connect(g).connect(out); lf(.05 + f / 9000, a * 50, g.gain); }
-        const bugs = C.createGain(); bugs.gain.value = .1; bugs.connect(out); for (const [f, r, p, a] of [[4300, 23, -.6, .05], [5150, 31, .5, .04], [3650, 11, .1, .03], [6100, 47, .8, .02]]) { const o = C.createOscillator(); o.frequency.value = f; const g = C.createGain(); g.gain.value = 0; const pn = C.createStereoPanner(); pn.pan.value = p; o.connect(g).connect(pn).connect(bugs); o.start(); const sq = C.createOscillator(); sq.type = 'triangle'; sq.frequency.value = r; const sg = C.createGain(); sg.gain.value = a; sq.connect(sg).connect(g.gain); sq.start(); lf(.09 + r / 400, a * .5, g.gain); } snd = { C, out, bugs, wg }; }
+        const bugs = C.createGain(); bugs.gain.value = .1; bugs.connect(out); for (const [f, r, p, a] of [[4300, 23, -.6, .05], [5150, 31, .5, .04], [3650, 11, .1, .03], [6100, 47, .8, .02]]) { const o = C.createOscillator(); o.frequency.value = f; const g = C.createGain(); g.gain.value = 0; const pn = C.createStereoPanner(); pn.pan.value = p; o.connect(g).connect(pn).connect(bugs); o.start(); const sq = C.createOscillator(); sq.type = 'triangle'; sq.frequency.value = r; const sg = C.createGain(); sg.gain.value = a; sq.connect(sg).connect(g.gain); sq.start(); lf(.09 + r / 400, a * .5, g.gain); } const rb = C.createBuffer(2, C.sampleRate * 4, C.sampleRate); for (let c = 0; c < 2; c++) { const d = rb.getChannelData(c); for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * .5; } const rs = C.createBufferSource(), hp = C.createBiquadFilter(), rl = C.createBiquadFilter(), wet = C.createGain(); rs.buffer = rb; rs.loop = true; hp.type = 'highpass'; hp.frequency.value = 700; rl.type = 'lowpass'; rl.frequency.value = 5200; rl.Q.value = .2; wet.gain.value = 0; rs.connect(hp).connect(rl).connect(wet).connect(out); rs.start(); snd = { C, out, bugs, wg, wet }; }
       if (snd) { snd.C.resume(); snd.out.gain.setTargetAtTime(on ? .8 : 0, snd.C.currentTime, .6); } st.snd = on; $('sound').setAttribute('aria-pressed', on);
     }
 
@@ -202,24 +227,30 @@
       for (let i = 0; i < n; i++) { const t = t0 + i * gap, f = base * (1 + up * i * .05); o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f * (1 + (Math.random() - .3) * .35), t + gap * .7); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + gap * .2); g.gain.linearRampToValueAtTime(0, t + gap * .8); } o.start(t0); o.stop(t0 + n * gap + .1); }
 
     // ---- controls ----
+    const replay = () => { if (st.live) { st.live = false; modeText(); } }, away = () => st.off < RANGE[0] || st.off >= RANGE[1] - .1;
     const playing = p => { st.play = p; $('play').setAttribute('aria-label', say(p ? 'pause' : 'play')); $('play').classList.toggle('on', p); last = ''; };
-    $('play').onclick = () => { if (!st.play && st.off >= RANGE[1] - .1) st.off = START; playing(!st.play); };
-    $('time').oninput = e => { st.off = +e.target.value; playing(false); };
-    $('fog').oninput = e => { st.fog = +e.target.value; fresh = Math.max(fresh, 1); };
+    $('play').onclick = () => { replay(); if (!st.play && away()) st.off = START; playing(!st.play); };
+    $('time').oninput = e => { replay(); st.off = +e.target.value; playing(false); };
+    $('fog').oninput = e => { ownFog = true; st.fog = +e.target.value; fresh = Math.max(fresh, 1); };
     for (const b of document.querySelectorAll('[data-spot]')) b.onclick = () => go(b.dataset.spot);
-    $('date').onchange = e => { const [y, m, d] = e.target.value.split('-').map(Number); if (!y || y < 1950 || y > 2100) return; Object.assign(st, { y, m, d }); newDate(); dateText(); go(st.spot === 'air' || st.spot === 'mid' ? st.spot : firstSpot(), 3); };
+    $('date').onchange = e => { const [y, m, d] = e.target.value.split('-').map(Number); if (!y || y < 1950 || y > 2100) return; Object.assign(st, { y, m, d }); if (st.live) { st.live = false; st.off = START; playing(!calm); } setSky(false); newDate(); dateText(); go(st.spot === 'air' || st.spot === 'mid' ? st.spot : firstSpot(), 3); };
     // evening <-> morning: fade, change the light, then glide in again from the air
-    let turning = 0; function setMode(r) {
-      if (r === st.rise) return; clearTimeout(turning); st.rise = r; try { history.replaceState(null, '', r ? '#sunrise' : '#sunset'); } catch (e) { } modeText(); cv.classList.add('turn'); if (mus?.on) mus.play(r ? 'sunrise' : 'sunset');
-      turning = setTimeout(() => { const keep = st.spot === 'air'; range(); newDate(); air(); skyKey = smKey = ''; reset = 1; st.off = calm ? (r ? 4 : -7) : START; dateText(); go('air', 0); fresh = 2; if (!keep) { if (calm) go(firstSpot(), 0); else { eye.y += 7; go(firstSpot(), 9); } } playing(!calm); requestAnimationFrame(() => cv.classList.remove('turn')); }, calm ? 0 : 480);
+    let turning = 0; function setMode(r, live = false) {
+      if (r === st.rise && live === st.live) return; clearTimeout(turning); st.rise = r; st.live = live; if (live) { const { y, m, d } = local(); Object.assign(st, { y, m, d }); } try { history.replaceState(null, '', live ? '#now' : r ? '#sunrise' : '#sunset'); } catch (e) { } modeText(); cv.classList.add('turn'); if (mus?.on) mus.play(r ? 'sunrise' : 'sunset');
+      turning = setTimeout(() => { const keep = st.spot === 'air'; range(); newDate(); const was = sky; setSky(live); breeze(); air(); skyKey = smKey = ''; reset = 1; if (was !== sky) newClouds(); st.off = live ? local().min - sunset : calm ? (r ? 4 : -7) : START; dateText(); go('air', 0); fresh = 2; if (!keep) { if (calm) go(firstSpot(), 0); else { eye.y += 7; go(firstSpot(), 9); } } playing(live || !calm); requestAnimationFrame(() => cv.classList.remove('turn')); }, calm ? 0 : 480);
     }
     const range = () => { RANGE = st.rise ? [-50, 75] : [-75, 50]; START = st.rise ? -14 : -13; };
-    $('m-set').onclick = () => setMode(false); $('m-rise').onclick = () => setMode(true); addEventListener('hashchange', () => { if (/^#sun(rise|set)$/.test(location.hash)) setMode(location.hash === '#sunrise'); });
+    // keep step with the clock in Langkawi, through midnight and across noon
+    function follow() { const n = local(); if (n.rise !== st.rise) return void setMode(n.rise, true); if (n.d !== st.d || n.m !== st.m || n.y !== st.y) { Object.assign(st, { y: n.y, m: n.m, d: n.d }); newDate(); dateText(); } st.off = n.min - sunset; if (performance.now() - wxAt > 9e5 && !document.hidden) askWx().then(ok => { if (ok && st.live) setSky(true); }); }
+    $('m-now').onclick = () => setMode(local().rise, true); $('m-set').onclick = () => setMode(false); $('m-rise').onclick = () => setMode(true); addEventListener('hashchange', () => { if (/^#sun(rise|set)$/.test(location.hash)) setMode(location.hash === '#sunrise'); else if (location.hash === '#now') setMode(local().rise, true); });
     $('sound').onclick = () => { try { sound(!st.snd); } catch (e) { $('sound').hidden = true; } };
-    $('music').onclick = () => { try { music(!mus?.on); } catch (e) { $('music').hidden = true; } };
-    // browsers keep a page silent until someone touches it, so the score begins with the first tap, click or key
+    $('music').onclick = () => { try { if (mus?.on && ac.state !== 'running') ac.resume(); else music(!mus?.on); } catch (e) { $('music').hidden = true; } };
+    // the score is on from the start; where the browser holds sound back, the first tap, click or key lets it through
     let quiet = false; try { quiet = localStorage.getItem('skybridge-music') === 'off'; } catch (e) { }
-    if (!quiet) { const first = e => { if (e.key === 'Escape' || e.key === 'Tab') return; for (const n of ['pointerup', 'keydown']) removeEventListener(n, first, true); if (!e.target.closest?.('#music')) try { music(true, false); } catch (x) { } }; for (const n of ['pointerup', 'keydown']) addEventListener(n, first, true); }
+    function overture() {
+      if (quiet) return; try { music(true, false); } catch (e) { return; }
+      const on = ['pointerup', 'click', 'keydown'], open = e => { if (e.key === 'Escape' || e.key === 'Tab' || e.target.closest?.('#music')) return; ac.resume().then(done, () => { }); }, done = () => { if (ac.state === 'running') for (const n of on) removeEventListener(n, open, true); }; for (const n of on) addEventListener(n, open, true);
+    }
     // ---- picture quality ----
     const keepQ = () => { try { localStorage.setItem('skybridge-picture', JSON.stringify({ mode: Q.mode, rd: Q.rd, dt: Q.dt })); } catch (e) { } };
     function showQ() { document.querySelectorAll('[data-q]').forEach(b => b.setAttribute('aria-pressed', b.dataset.q === Q.mode)); document.querySelectorAll('[data-d]').forEach(b => b.setAttribute('aria-pressed', +b.dataset.d === Q.dt)); const f = Math.round(frac(Q.rd) * 100); if (document.activeElement !== $('res') || Q.mode === 'auto') $('res').value = f; $('resv').textContent = f + '%'; $('qnote').textContent = say(Q.mode === 'auto' ? 'qAuto' : 'qFixed'); }
@@ -265,24 +296,25 @@
       else if (f || sd) { const p = path.at(st.s), d = dirOf(st.yaw, 0), al = d.x * p.tx + d.z * p.tz, ac = d.x * p.nx + d.z * p.nz, v = 2.1 * dt; const g = Math.abs(al) > .25 ? Math.sign(al) : 1; st.s = clamp(st.s + (f * g + sd * (-d.z * p.tx + d.x * p.tz) * .6) * v, 1.5, path.L - 1.5); st.o = clamp(st.o + (f * ac * .5 + sd * (-d.z * p.nx + d.x * p.nz) * .6) * v, -.5, .5); eye.copy(spotPos(st)); }
     }
 
-    Lang.on(() => { dateText(); playing(st.play); showQ(); });
+    Lang.on(() => { dateText(); wxText(); playing(st.play); showQ(); });
     // phones and short screens: extras fold into one menu, and the date moves in with them
     const tight = matchMedia('(max-width:760px),(max-height:520px)'), menu = on => { document.body.classList.toggle('menu', on); $('more').setAttribute('aria-expanded', on); }, fold = () => { menu(false); tight.matches ? $('menu').append($('datel')) : document.querySelector('.row').append($('datel')); };
     tight.addEventListener('change', fold); fold(); $('more').onclick = () => { const on = !document.body.classList.contains('menu'); if (on) panel(false); menu(on); }; for (const k of ['pic', 'hide', 'info', 'full', 'photo']) $(k).addEventListener('click', () => menu(false));
     cv.addEventListener('pointerdown', () => menu(false)); addEventListener('keydown', e => { if (e.key === 'Escape' && document.body.classList.contains('menu')) { menu(false); $('more').focus(); } });
 
     // ---- go ----
-    if (st.rise) { range(); newDate(); st.off = calm ? 4 : START; } $('fog').value = st.fog; dateText(); playing(st.play); const first = firstSpot();
-    await step('s5'); go('air', 0); draw(); for (let i = 1; i <= (self.CLOUDN || 8); i++) { mCloud.blendAlpha = 1 / i; frame++; clouds(NS); await tick(); } mCloud.blendAlpha = small ? .14 : .1; draw(); $('load').classList.add('gone'); setTimeout(() => $('load').remove(), 1600);
+    if (st.rise) { range(); newDate(); st.off = calm ? 4 : START; } if (st.live) st.off = local().min - sunset; $('fog').value = st.fog; dateText(); playing(st.play); const first = firstSpot();
+    await step('s5'); if (st.live && await firstWx) { setSky(true); breeze(); air(); } go('air', 0); draw(); for (let i = 1; i <= (self.CLOUDN || 8); i++) { mCloud.blendAlpha = 1 / i; frame++; clouds(NS); await tick(); } mCloud.blendAlpha = small ? .14 : .1; draw(); $('load').classList.add('gone'); setTimeout(() => $('load').remove(), 1600);
     if (calm) go(first, 0); else { eye.y += 7; go(first, 10); }
+    if (!self.SKY_DEBUG) overture();
     let t0 = performance.now(), sway = 0;
     function loop(t) {
       requestAnimationFrame(loop); const raw = t - t0, dt = Math.min(raw, 100) / 1000; t0 = t; if (!raw) return;
-      if (!calm) U.uT.value += dt * (st.play ? 1.6 : 1); if (st.play) { st.off += dt * .42; if (st.off >= RANGE[1]) { st.off = RANGE[1]; playing(false); } } if (mus) mus.bright = ss(-10, 5, sunNow().el); if (snd) { const e = sunNow().el; snd.bugs.gain.value = ss(6, -5, e) * .8 + .12; if (st.snd && st.rise && Math.random() < dt * (.25 + 1.3 * ss(-7, -1, e))) bird(); }
+      if (!calm) U.uT.value += dt * (st.play ? 1.6 : 1); if (st.live) follow(); else if (st.play) { st.off += dt * .42; if (st.off >= RANGE[1]) { st.off = RANGE[1]; playing(false); } } if (mus) mus.bright = ss(-10, 5, sunNow().el); if (snd) { snd.wet.gain.setTargetAtTime(sky.rain * .16, snd.C.currentTime, 1.5); const e = sunNow().el; snd.bugs.gain.value = ss(6, -5, e) * .8 + .12; if (st.snd && st.rise && Math.random() < dt * (.25 + 1.3 * ss(-7, -1, e))) bird(); }
       move(dt); const y = eye.y; if (!calm && !fly && st.spot !== 'air') { sway += dt; eye.y += Math.sin(sway * 1.05) * .012 + Math.sin(sway * 2.3) * .004; } clouds(1); draw(); eye.y = y; read(); drawNames();
       tune(raw, t);
     }
-    if (!self.SKY_DEBUG) requestAnimationFrame(loop); else self.sky = { Q, tune, showQ, dims: () => [W, H, OW, OH], st, eye, U, draw, clouds, go, read, dateText, newDate, firstSpot, mode(r) { st.rise = r; range(); newDate(); air(); skyKey = smKey = ''; dateText(); }, drawNames, names, sun: sunNow, R, fresh: () => { fresh = 2; reset = 1; }, expo: v => EXPO = v, move, azSet };
+    if (!self.SKY_DEBUG) requestAnimationFrame(loop); else self.sky = { Q, tune, showQ, dims: () => [W, H, OW, OH], st, eye, U, draw, clouds, go, read, dateText, newDate, firstSpot, mode(r) { st.rise = r; range(); newDate(); air(); skyKey = smKey = ''; dateText(); }, drawNames, names, sun: sunNow, R, fresh: () => { fresh = 2; reset = 1; }, weather: j => { wx = readWx(j); setSky(!!wx); breeze(); air(); skyKey = smKey = ''; light(); newClouds(); return wx; }, expo: v => EXPO = v, move, azSet };
     self.ready = true;
   }
   start().catch(e => { console.error(e); fail('eLoad'); });

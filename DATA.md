@@ -4,6 +4,7 @@ The MIT licence in `LICENSE` covers the code. It does not cover this data, which
 
 - **Bridge deck line** (in `world.js`): © OpenStreetMap contributors, way 112477895, available under the [Open Database License](https://www.openstreetmap.org/copyright).
 - **Elevation** (`dem.js`): derived from [Terrain Tiles on AWS](https://registry.opendata.aws/terrain-tiles/), which combines SRTM and other sources. See its [attribution list](https://github.com/tilezen/joerd/blob/master/docs/attribution.md).
+- **Live weather**: [Weather data by Open-Meteo.com](https://open-meteo.com/), available under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The page turns the values into cloud, rain, wind and fog settings.
 
 ## Techniques
 
